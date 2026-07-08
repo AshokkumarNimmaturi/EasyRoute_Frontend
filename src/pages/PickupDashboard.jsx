@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
+import { useLocation } from 'react-router-dom';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import MyRateCardWidget from '../components/MyRateCardWidget';
@@ -6,9 +7,9 @@ import { STATES, CITIES_BY_STATE, LOCATIONS_BY_CITY } from '../utils/locations';
 import { FaChartBar, FaUser, FaSpinner, FaArrowUp, FaBox, FaChevronDown, FaShieldVirus, FaClock, FaLocationArrow, FaPhone, FaArrowRight, FaEnvelope, FaMapMarkerAlt, FaCreditCard, FaChevronUp, FaCheckCircle, FaComment, FaExternalLinkAlt, FaWallet, FaTruck } from 'react-icons/fa';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const PICKUP_GREEN = '#10b981';
-const PICKUP_GREEN_GLOW = 'rgba(16, 185, 129, 0.12)';
-const PICKUP_GREEN_BORDER = 'rgba(16, 185, 129, 0.25)';
+const PICKUP_GREEN = 'var(--color-primary)';
+const PICKUP_GREEN_GLOW = 'var(--color-primary-glow)';
+const PICKUP_GREEN_BORDER = 'var(--color-primary)';
 const PAYOUT_PER_JOB = 150;
 const WEEKLY_DATA = [800, 1200, 600, 1500, 900, 1800, 750];
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -356,6 +357,15 @@ const PickupDashboard = () => {
 
   // ── Global state ──────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState(0);
+  const location = useLocation();
+
+  useEffect(() => {
+    const path = location.pathname.toLowerCase();
+    if (path.includes('vehicle')) setActiveTab(1);
+    else if (path.includes('earnings')) setActiveTab(2);
+    else if (path.includes('support')) setActiveTab(3);
+    else setActiveTab(0);
+  }, [location.pathname]);
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null); // job id
@@ -610,11 +620,14 @@ const PickupDashboard = () => {
   const deliveredJobs = jobs.filter(j => j.status === 'DELIVERED');
 
   // ─── Tab definitions ───────────────────────────────────────────────────────
+
   const TABS = ['Active Jobs', 'My Vehicle', 'Earnings Overview', 'Contact Support'];
 
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="container dashboard-container">
+    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-body)' }}>
+      {/* Main Content Area */}
+      <div className="dashboard-main-content">
       {/* ── Toast ── */}
       {toast && (
         <div className="toast-container">
@@ -695,18 +708,7 @@ const PickupDashboard = () => {
       </div>
 
       {/* ── Tabs ── */}
-      <div className="tabs-container">
-        {TABS.map((tab, i) => (
-          <button
-            key={i}
-            className={`tab-btn ${activeTab === i ? 'active' : ''}`}
-            onClick={() => setActiveTab(i)}
-            style={activeTab === i ? { color: PICKUP_GREEN } : {}}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
+
 
       {/* ════════════════════════════════════════════════════════════════════
           TAB 0 — Active Jobs
@@ -1562,6 +1564,7 @@ const PickupDashboard = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

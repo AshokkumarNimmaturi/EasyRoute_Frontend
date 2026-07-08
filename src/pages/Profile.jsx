@@ -6,10 +6,10 @@ import { FaUser, FaHashtag, FaChartLine, FaTimes, FaBox, FaChevronDown, FaEdit, 
 // ─── Constants ─────────────────────────────────────────────────────────────
 
 const ROLE_CONFIG = {
-  ROLE_CUSTOMER: { label: 'Customer', color: '#6366f1', bg: 'rgba(99,102,241,0.12)', icon: '🛍️' },
-  ROLE_DRIVER:   { label: 'Driver',   color: '#f59e0b', bg: 'rgba(245,158,11,0.12)',  icon: '🚛' },
-  ROLE_PICKUP:   { label: 'Pickup Partner', color: '#10b981', bg: 'rgba(16,185,129,0.12)', icon: '📦' },
-  ROLE_ADMIN:    { label: 'Admin',    color: '#ef4444', bg: 'rgba(239,68,68,0.12)',   icon: '⚡' },
+  ROLE_CUSTOMER: { label: 'Customer', icon: '👤' },
+  ROLE_DRIVER:   { label: 'Driver',   icon: '🚛' },
+  ROLE_PICKUP:   { label: 'Pickup Partner', icon: '📦' },
+  ROLE_ADMIN:    { label: 'Admin',    icon: '⚡' },
 };
 
 const INDIA_STATES = [
@@ -48,10 +48,10 @@ function InitialsAvatar({ name, role, photoUrl, size = 88 }) {
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%',
-      background: photoUrl ? 'transparent' : `linear-gradient(135deg, ${cfg.color}cc, ${cfg.color})`,
-      border: `3px solid ${cfg.color}`,
+      background: photoUrl ? 'transparent' : 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))',
+      border: '3px solid var(--color-primary)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      boxShadow: `0 0 0 4px ${cfg.bg}, 0 8px 24px rgba(0,0,0,0.12)`,
+      boxShadow: '0 0 0 4px var(--color-primary-glow), 0 8px 24px rgba(0,0,0,0.12)',
       overflow: 'hidden', flexShrink: 0, margin: '0 auto',
       fontSize: size / 3, fontWeight: 800, color: '#fff',
       letterSpacing: '-0.02em'
@@ -301,8 +301,8 @@ const Profile = () => {
       {/* ── Profile Hero Card ──────────────────────────────────────────────── */}
       <div className="glass-card" style={{
         marginBottom: '1.5rem', padding: '2rem',
-        background: `linear-gradient(135deg, ${cfg.bg} 0%, rgba(255,255,255,0.9) 60%)`,
-        borderTop: `3px solid ${cfg.color}`,
+        background: 'linear-gradient(135deg, var(--color-primary-glow) 0%, rgba(255,255,255,0.9) 60%)',
+        borderTop: '3px solid var(--color-primary)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
           {/* Avatar — clickable to upload */}
@@ -348,7 +348,7 @@ const Profile = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.35rem' }}>
               <h1 style={{ fontSize: '1.6rem', margin: 0 }}>{form.name || user?.name}</h1>
               <span style={{
-                background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.color}40`,
+                background: 'var(--color-primary-glow)', color: 'var(--color-primary)', border: '1px solid var(--border-light)',
                 borderRadius: 50, padding: '0.2rem 0.8rem', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.05em'
               }}>
                 {cfg.icon} {cfg.label}
@@ -377,7 +377,7 @@ const Profile = () => {
               </span>
               {completeness < 100 && (
                 <button onClick={() => { setActiveTab('personal'); setEditMode(true); }}
-                  style={{ fontSize: '0.75rem', color: cfg.color, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline', padding: 0 }}>
+                  style={{ fontSize: '0.75rem', color: 'var(--color-primary)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline', padding: 0 }}>
                   Complete Now →
                 </button>
               )}
@@ -409,9 +409,9 @@ const Profile = () => {
                   padding: '0.65rem 0.9rem', borderRadius: 'var(--radius-sm)',
                   border: 'none', cursor: 'pointer', marginBottom: '0.2rem',
                   fontFamily: 'var(--font-sans)', fontWeight: 600, fontSize: '0.88rem',
-                  background: isActive ? `linear-gradient(135deg, ${cfg.color}18, ${cfg.color}08)` : 'transparent',
-                  color: isActive ? cfg.color : 'var(--text-secondary)',
-                  borderLeft: isActive ? `3px solid ${cfg.color}` : '3px solid transparent',
+                  background: isActive ? 'var(--color-primary-glow)' : 'transparent',
+                  color: isActive ? 'var(--color-primary)' : 'var(--text-secondary)',
+                  borderLeft: isActive ? '3px solid var(--color-primary)' : '3px solid transparent',
                   transition: 'all 0.2s ease',
                 }}>
                 <Icon size={16} />
@@ -593,7 +593,7 @@ const Profile = () => {
             <div className="glass-card">
               <h3 className="form-section-title" style={{ marginBottom: '1.5rem' }}>
                 <FaBriefcase size={20} /> Professional Details
-                <span style={{ fontSize: '0.78rem', marginLeft: 'auto', background: cfg.bg, color: cfg.color, padding: '0.2rem 0.7rem', borderRadius: 50, fontWeight: 700 }}>
+                <span style={{ fontSize: '0.78rem', marginLeft: 'auto', background: 'var(--color-primary-glow)', color: 'var(--color-primary)', padding: '0.2rem 0.7rem', borderRadius: 50, fontWeight: 700 }}>
                   {cfg.icon} {cfg.label} Profile
                 </span>
               </h3>
@@ -667,7 +667,7 @@ const Profile = () => {
                   <>
                     <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '1.25rem', marginTop: '0.5rem', marginBottom: '1.25rem' }}>
                       <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <FaCreditCard size={16} style={{ color: cfg.color }} /> Bank Payout Setup
+                        <FaCreditCard size={16} style={{ color: 'var(--color-primary)' }} /> Bank Payout Setup
                       </h4>
                       <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>Required to withdraw your wallet balance to your bank account.</p>
                     </div>
@@ -691,9 +691,9 @@ const Profile = () => {
               {myRateCard && (
                 <div style={{ marginTop: '2rem', borderTop: '1px solid var(--border-light)', paddingTop: '1.5rem' }}>
                   <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <FaAward size={18} style={{ color: cfg.color }} /> My Active Rate Card
+                    <FaAward size={18} style={{ color: 'var(--color-primary)' }} /> My Active Rate Card
                   </h4>
-                  <div className="glass-card" style={{ background: cfg.bg, border: `1px solid ${cfg.color}40`, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem' }}>
+                  <div className="glass-card" style={{ background: 'var(--color-primary-glow)', border: '1px solid var(--border-light)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem' }}>
                     <div>
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Base Fare</div>
                       <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>₹{myRateCard.baseFare}</div>

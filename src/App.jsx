@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, AuthContext } from './context/AuthContext';
 import Navbar from './components/Navbar';
@@ -14,6 +14,9 @@ import Landing from './pages/Landing';
 import Profile from './pages/Profile';
 import PricingCalculator from './pages/PricingCalculator';
 import AdminSettings from './pages/AdminSettings';
+import SupportDashboard from './pages/SupportDashboard';
+import { FaBars } from 'react-icons/fa';
+import logo from './assets/logo.png';
 import AIChatWidget from './components/AIChatWidget';
 
 // Public routes that show the global Navbar + Footer (no sidebar)
@@ -63,15 +66,33 @@ const AppLayout = () => {
   const { user } = useContext(AuthContext);
   const isPublicRoute = PUBLIC_ROUTES.includes(location.pathname);
   const showSidebar = user && !isPublicRoute;
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'var(--bg-app, #f9fafb)' }}>
-      {/* Top Navbar for authenticated users */}
-      {showSidebar && <AppSidebar />}
+    <div style={{ display: 'flex', flexDirection: showSidebar ? 'row' : 'column', minHeight: '100vh', background: 'var(--bg-app, #f9fafb)' }}>
+      {/* Sidebar for authenticated users */}
+      {showSidebar && <AppSidebar isOpen={isMobileSidebarOpen} closeSidebar={() => setIsMobileSidebarOpen(false)} />}
 
       {/* Main content area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'auto' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, height: showSidebar ? '100vh' : 'auto', overflowY: 'auto' }}>
         {isPublicRoute && <Navbar />}
+
+        {showSidebar && (
+          <div className="mobile-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <img src={logo} alt="EasyRoute Logo" style={{ width: 24, height: 24, objectFit: 'contain' }} />
+              <span style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
+                EasyRoute
+              </span>
+            </div>
+            <button 
+              onClick={() => setIsMobileSidebarOpen(true)}
+              style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: '1.5rem', cursor: 'pointer' }}
+            >
+              <FaBars />
+            </button>
+          </div>
+        )}
 
         <div style={{ flex: 1 }}>
           <Routes>
@@ -81,7 +102,7 @@ const AppLayout = () => {
             <Route path="/register" element={<Register />} />
 
             {/* Protected dashboard routes */}
-            <Route path="/customer" element={
+            <Route path="/customer/*" element={
               <ProtectedRoute>
                 <RoleRoute allowedRoles={['ROLE_CUSTOMER']}>
                   <CustomerDashboard />
@@ -89,7 +110,7 @@ const AppLayout = () => {
               </ProtectedRoute>
             } />
 
-            <Route path="/driver" element={
+            <Route path="/driver/*" element={
               <ProtectedRoute>
                 <RoleRoute allowedRoles={['ROLE_DRIVER']}>
                   <DriverDashboard />
@@ -97,7 +118,7 @@ const AppLayout = () => {
               </ProtectedRoute>
             } />
 
-            <Route path="/pickup" element={
+            <Route path="/pickup/*" element={
               <ProtectedRoute>
                 <RoleRoute allowedRoles={['ROLE_PICKUP']}>
                   <PickupDashboard />
@@ -105,7 +126,7 @@ const AppLayout = () => {
               </ProtectedRoute>
             } />
 
-            <Route path="/admin" element={
+            <Route path="/admin/*" element={
               <ProtectedRoute>
                 <RoleRoute allowedRoles={['ROLE_ADMIN']}>
                   <AdminDashboard />
@@ -132,6 +153,12 @@ const AppLayout = () => {
                 <RoleRoute allowedRoles={['ROLE_CUSTOMER', 'ROLE_ADMIN']}>
                   <PricingCalculator />
                 </RoleRoute>
+              </ProtectedRoute>
+            } />
+
+            <Route path="/support" element={
+              <ProtectedRoute>
+                <SupportDashboard />
               </ProtectedRoute>
             } />
 

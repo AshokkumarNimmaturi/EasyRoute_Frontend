@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
+import { useLocation } from 'react-router-dom';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import MyRateCardWidget from '../components/MyRateCardWidget';
@@ -166,6 +167,16 @@ const CustomerDashboardInner = () => {
 
   // ── Tab state ────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState(0);
+  const location = useLocation();
+
+  useEffect(() => {
+    const path = location.pathname.toLowerCase();
+    if (path.includes('track')) setActiveTab(1);
+    else if (path.includes('payment')) setActiveTab(2);
+    else if (path.includes('support')) setActiveTab(3);
+    else setActiveTab(0);
+  }, [location.pathname]);
+
   const TABS = ['Book Shipment', 'Track Packages', 'Payment History', 'Contact Support'];
 
   // ── Booking Form State ───────────────────────────────────────────────────
@@ -498,7 +509,9 @@ const CustomerDashboardInner = () => {
   // RENDER
   // ════════════════════════════════════════════════════════════════════════
   return (
-    <div className="container dashboard-container">
+    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-body)' }}>
+      {/* Main Content Area */}
+      <div className="dashboard-main-content">
 
       {/* ── Toast ─────────────────────────────────────────────────────── */}
       {toast && (
@@ -585,31 +598,14 @@ const CustomerDashboardInner = () => {
         </div>
       </div>
 
-      {/* ── Tabs ─────────────────────────────────────────────────────── */}
-      <div className="tabs-container" style={{ width: '100%', justifyContent: 'stretch' }}>
-        {TABS.map((tab, i) => {
-          const icons = [FaBox, FaLocationArrow, FaCreditCard, FaComment];
-          const Icon  = icons[i];
-          return (
-            <button
-              key={tab}
-              className={`tab-btn${activeTab === i ? ' active' : ''}`}
-              onClick={() => setActiveTab(i)}
-              style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
-            >
-              <Icon size={15} />
-              <span>{tab}</span>
-            </button>
-          );
-        })}
-      </div>
+
 
       {/* ══════════════════════════════════════════════════════════════════
           TAB 0 — BOOK SHIPMENT
       ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 0 && (
         <>
-          <MyRateCardWidget roleColor="#3b82f6" roleBg="#eff6ff" />
+          <MyRateCardWidget roleColor="var(--color-primary)" roleBg="var(--color-primary-glow)" />
           <div className="grid-2">
             {/* Booking Form */}
           <div className="glass-card">
@@ -1539,6 +1535,7 @@ const CustomerDashboardInner = () => {
         </div>
       )}
 
+      </div>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { FaSignOutAlt, FaUser, FaTruck, FaBox, FaShieldAlt, FaLocationArrow, FaHome, FaColumns } from 'react-icons/fa';
@@ -7,6 +7,7 @@ import logo from '../assets/logo.png';
 const Navbar = () => {
   const { user, logout } = useContext(AuthContext);
   const location = useLocation();
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const getRoleBadge = (role) => {
     switch (role) {
@@ -22,6 +23,12 @@ const Navbar = () => {
     }
   };
 
+  const handleLogoutClick = () => setShowLogoutModal(true);
+  const handleLogoutConfirm = () => {
+    logout();
+    setShowLogoutModal(false);
+  };
+
   const getDashboardRoute = (role) => {
     if (role === 'ROLE_ADMIN') return '/admin';
     if (role === 'ROLE_DRIVER') return '/driver';
@@ -30,9 +37,10 @@ const Navbar = () => {
   };
 
   return (
-    <nav className="navbar" style={{ boxShadow: 'var(--shadow-sm)' }}>
+    <>
+      <nav className="navbar" style={{ boxShadow: 'var(--shadow-sm)' }}>
       <Link to="/" className="logo-section" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', textDecoration: 'none' }}>
-        <img src={logo} alt="EasyRoute Logo" style={{ height: '36px', width: '36px', objectFit: 'contain', borderRadius: '6px' }} className="pulse-icon" />
+        <img src={logo} alt="EasyRoute Logo" style={{ height: '36px', width: '36px', objectFit: 'cover', borderRadius: '6px', transform: 'scale(1.4)' }} className="pulse-icon" />
         <span className="gradient-text" style={{ fontSize: '1.4rem', fontWeight: 800 }}>EasyRoute</span>
       </Link>
 
@@ -73,27 +81,14 @@ const Navbar = () => {
               <span>Dashboard</span>
             </Link>
 
-            <Link 
-              to="/profile" 
-              style={{ 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '0.35rem', 
-                fontWeight: 500, 
-                fontSize: '0.95rem',
-                color: location.pathname === '/profile' ? 'var(--color-primary)' : 'var(--text-secondary)'
-              }}
-            >
-              <FaUser size={16} />
-              <span>Profile</span>
-            </Link>
+
 
             <Link to="/profile" className="nav-user" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(0, 0, 0, 0.03)', padding: '0.4rem 0.8rem', borderRadius: '50px', border: '1px solid var(--border-light)', textDecoration: 'none', cursor: 'pointer', transition: 'var(--transition)' }}>
               {getRoleBadge(user.role)}
               <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>{user.name}</span>
             </Link>
             
-            <button className="btn btn-secondary btn-sm" onClick={logout} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+            <button className="btn btn-secondary btn-sm" onClick={handleLogoutClick} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
               <FaSignOutAlt size={14} />
               <span>Sign Out</span>
             </button>
@@ -110,7 +105,31 @@ const Navbar = () => {
           </>
         )}
       </div>
-    </nav>
+      </nav>
+
+      {/* Logout Confirmation Modal */}
+      {showLogoutModal && (
+        <div className="modal-overlay" style={{ zIndex: 9999 }}>
+          <div className="modal-content" style={{ maxWidth: '400px', textAlign: 'center', padding: '2rem' }}>
+            <div style={{ marginBottom: '1.5rem' }}>
+              <FaSignOutAlt size={48} style={{ color: 'var(--color-primary)', marginBottom: '1rem' }} />
+              <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.25rem' }}>Confirm Logout</h3>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.5rem', lineHeight: '1.5' }}>
+                Are you sure you want to securely log out of your session?
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
+              <button className="btn btn-secondary" onClick={() => setShowLogoutModal(false)} style={{ flex: 1, padding: '0.75rem' }}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={handleLogoutConfirm} style={{ flex: 1, padding: '0.75rem' }}>
+                Yes, Log Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 };
 

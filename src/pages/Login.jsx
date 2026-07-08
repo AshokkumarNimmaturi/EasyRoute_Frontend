@@ -70,7 +70,19 @@ const Login = () => {
             fontSize: '0.9rem',
             lineHeight: '1.4'
           }}>
-            {error}
+            <div style={{ marginBottom: (error.toLowerCase().includes('lock') || error.toLowerCase().includes('suspend') || error.toLowerCase().includes('disable')) ? '0.5rem' : '0' }}>
+              {error}
+            </div>
+            {(error.toLowerCase().includes('lock') || error.toLowerCase().includes('suspend') || error.toLowerCase().includes('disable')) && (
+              <a 
+                href={`mailto:support@easyroute.com?subject=Account%20Suspension%20Appeal&body=Hello%20Support%2C%0A%0AMy%20login%20email%20is:%20${email}%0A%0APlease%20review%20my%20account.`}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'block', textAlign: 'center', width: '100%', marginTop: '0.5rem', borderColor: 'rgba(255, 50, 50, 0.4)', color: 'var(--text-primary)', textDecoration: 'none' }}
+              >
+                <FaEnvelope style={{ marginRight: '8px', verticalAlign: 'text-bottom' }} />
+                Contact Support
+              </a>
+            )}
           </div>
         )}
 

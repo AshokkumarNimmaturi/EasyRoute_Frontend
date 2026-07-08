@@ -12,43 +12,11 @@ const Register = () => {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('ROLE_CUSTOMER');
   
-  // Driver specific fields
-  const [registrationNumber, setRegistrationNumber] = useState('');
-  const [truckType, setTruckType] = useState('MINI');
-  const [capacityTons, setCapacityTons] = useState('');
-  const [rcDocumentUrl, setRcDocumentUrl] = useState('');
-  const [licenseUrl, setLicenseUrl] = useState('');
-
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
   
-  // CMS Dynamic Data
-  const [truckTypeOptions, setTruckTypeOptions] = useState([]);
-
   const navigate = useNavigate();
-
-  React.useEffect(() => {
-    // Fetch CMS UI Data
-    fetch(`${import.meta.env.VITE_API_V2_URL}/metadata/ui-config/TRUCK_TYPES`)
-      .then(res => res.json())
-      .then(data => {
-        setTruckTypeOptions(data);
-        if (data.length > 0) setTruckType(data[0]);
-      })
-      .catch(err => console.error("Failed to load CMS data", err));
-  }, []);
-
-  const handleFileChange = (e, setter) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setter(reader.result);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -63,13 +31,7 @@ const Register = () => {
     setLoading(true);
 
     try {
-      if (role === 'ROLE_DRIVER') {
-        await register(name, email, phone, password, role, {
-          registrationNumber, truckType, capacityTons: parseFloat(capacityTons), rcDocumentUrl, licenseUrl
-        });
-      } else {
-        await register(name, email, phone, password, role);
-      }
+      await register(name, email, phone, password, role);
       setSuccess(true);
       setTimeout(() => {
         navigate('/login');
@@ -229,56 +191,6 @@ const Register = () => {
             </div>
           </div>
 
-          {role === 'ROLE_DRIVER' && (
-            <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1rem', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--border-light)' }}>
-              <h4 style={{ marginBottom: '1rem', fontSize: '0.95rem', color: 'var(--color-primary)' }}>Vehicle Details</h4>
-              <div className="grid-2" style={{ gap: '1rem', marginBottom: '1rem' }}>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="regNo">Vehicle Registration Number</label>
-                  <div style={{ position: 'relative' }}>
-                    <FaIdCard size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                    <input id="regNo" type="text" required className="form-input" style={{ paddingLeft: '2.5rem' }} placeholder="e.g. MH12AB1234" value={registrationNumber} onChange={(e) => setRegistrationNumber(e.target.value)} />
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="truckType">Truck Type</label>
-                  <div style={{ position: 'relative' }}>
-                    <FaTruck size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                    <select id="truckType" className="form-select" style={{ paddingLeft: '2.5rem' }} value={truckType} onChange={(e) => setTruckType(e.target.value)}>
-                      {truckTypeOptions.map(type => (
-                        <option key={type} value={type}>{type}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="form-group" style={{ marginBottom: '1rem' }}>
-                <label className="form-label" htmlFor="capacity">Capacity (Tons)</label>
-                <div style={{ position: 'relative' }}>
-                  <FaTruck size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                  <input id="capacity" type="number" step="0.1" min="0.1" required className="form-input" style={{ paddingLeft: '2.5rem' }} placeholder="e.g. 5.5" value={capacityTons} onChange={(e) => setCapacityTons(e.target.value)} />
-                </div>
-              </div>
-
-              <div className="grid-2" style={{ gap: '1rem' }}>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="rcDoc">RC Document (Image)</label>
-                  <div style={{ position: 'relative' }}>
-                    <FaFileAlt size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                    <input id="rcDoc" type="file" accept="image/*" required className="form-input" style={{ paddingLeft: '2.5rem', paddingTop: '0.6rem' }} onChange={(e) => handleFileChange(e, setRcDocumentUrl)} />
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="licDoc">License Document (Image)</label>
-                  <div style={{ position: 'relative' }}>
-                    <FaFileAlt size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                    <input id="licDoc" type="file" accept="image/*" required className="form-input" style={{ paddingLeft: '2.5rem', paddingTop: '0.6rem' }} onChange={(e) => handleFileChange(e, setLicenseUrl)} />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
 
           <div className="form-group" style={{ marginBottom: '2rem' }}>
             <label className="form-label" htmlFor="password">Password</label>

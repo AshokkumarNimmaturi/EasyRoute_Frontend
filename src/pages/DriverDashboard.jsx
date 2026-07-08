@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
+import { useLocation } from 'react-router-dom';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import MyRateCardWidget from '../components/MyRateCardWidget';
@@ -21,7 +22,7 @@ const WEEKLY_MAX = Math.max(...WEEKLY_DATA.map((d) => d.amount));
 const formatINR = (amount) =>
   `₹${Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
-const TABS = ['Overview', 'My Vehicle', 'Active Jobs', 'Earnings', 'Support'];
+const TABS = ['Overview', 'My Vehicle', 'Active Jobs', 'Earnings'];
 
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
@@ -259,6 +260,15 @@ const DriverDashboard = () => {
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
   const [activeTab, setActiveTab] = useState('Overview');
+  const location = useLocation();
+
+  useEffect(() => {
+    const path = location.pathname.toLowerCase();
+    if (path.includes('vehicle')) setActiveTab('My Vehicle');
+    else if (path.includes('jobs')) setActiveTab('Active Jobs');
+    else if (path.includes('earnings')) setActiveTab('Earnings');
+    else setActiveTab('Overview');
+  }, [location.pathname]);
 
   // ■ File Upload Helper ■
   const handleFileUpload = async (file, setUrlState) => {
@@ -306,14 +316,6 @@ const DriverDashboard = () => {
   const [editingTruck, setEditingTruck] = useState(null);
   const [locationTarget, setLocationTarget] = useState(null);
 
-  // Support Ticket state
-  const [tickets, setTickets] = useState([]);
-  const [ticketSubject, setTicketSubject] = useState('');
-  const [ticketDesc, setTicketDesc] = useState('');
-  const [ticketCategory, setTicketCategory] = useState('OTHER');
-  const [ticketSubmitting, setTicketSubmitting] = useState(false);
-  const [ticketError, setTicketError] = useState('');
-
   // ── Pickup Partner state ──────────────────────────────────────────────────────
   const [partnerModalJob, setPartnerModalJob] = useState(null);
   const [pickupPartners, setPickupPartners] = useState([]);
@@ -351,24 +353,20 @@ const DriverDashboard = () => {
 
     setTrucks(trucksData);
     setJobs(jobsData);
+    
+    // Force vehicle registration flow if no vehicle exists
+    if (trucksData.length === 0) {
+      setActiveTab('My Vehicle');
+      setShowAddVehicle(true);
+    }
+    
     setLoading(false);
   };
 
   useEffect(() => {
     fetchDriverData();
-    fetchMyTickets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // ── Support Tickets ─────────────────────────────────────────────────────────────
-  const fetchMyTickets = async () => {
-    try {
-      const res = await api.get('/tickets/mine');
-      setTickets(res.data?.data || []);
-    } catch (err) {
-      // non-fatal
-    }
-  };
 
   // ── Pickup Partners ─────────────────────────────────────────────────────────────
   const openPartnerModal = async (job) => {
@@ -396,37 +394,11 @@ const DriverDashboard = () => {
     }
   };
 
-  const handleRaiseTicket = async (e) => {
-    e.preventDefault();
-    setTicketError('');
-    if (!ticketSubject.trim() || !ticketDesc.trim()) {
-      setTicketError('Subject and description are required.');
-      return;
-    }
-    setTicketSubmitting(true);
-    try {
-      await api.post('/tickets', {
-        subject: ticketSubject,
-        description: ticketDesc,
-        category: ticketCategory,
-      });
-      showToast('success', 'Support ticket raised successfully!');
-      setTicketSubject('');
-      setTicketDesc('');
-      setTicketCategory('OTHER');
-      fetchMyTickets();
-    } catch (err) {
-      setTicketError(err.message || 'Failed to raise ticket');
-    } finally {
-      setTicketSubmitting(false);
-    }
-  };
-
   // ── FaTruck registration ────────────────────────────────────────────────────────
   const handleRegisterTruck = async (e) => {
     e.preventDefault();
     setError('');
-    if (!regNum || !rcUrl || !licenseUrl || !rateAccepted || !privacyAccepted) {
+    if (!regNum || !rcUrl || !licenseUrl || !rateAccepted) {
       setError('Please fill in all required fields and accept the policies.');
       return;
     }
@@ -1283,194 +1255,11 @@ const DriverDashboard = () => {
     );
   };
 
-  /** Support Tab */
-  const renderSupport = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      {/* Raise Ticket Form */}
-      <div className="glass-card">
-        <h3 className="form-section-title">
-          <FaPlus size={18} style={{ color: '#6366f1' }} />
-          <span>Raise a Support Ticket</span>
-        </h3>
-        {ticketError && (
-          <div
-            style={{
-              background: 'rgba(239,68,68,0.08)',
-              border: '1px solid rgba(239,68,68,0.25)',
-              color: '#ef4444',
-              padding: '0.75rem 1rem',
-              borderRadius: 'var(--radius-md)',
-              marginBottom: '1rem',
-              fontSize: '0.88rem',
-            }}
-          >
-            {ticketError}
-          </div>
-        )}
-        <form onSubmit={handleRaiseTicket}>
-          <div className="grid-2" style={{ gap: '1rem' }}>
-            <div className="form-group">
-              <label className="form-label">Category</label>
-              <select
-                className="form-select"
-                value={ticketCategory}
-                onChange={(e) => setTicketCategory(e.target.value)}
-              >
-                <option value="PAYMENT">💳 Payment / Earnings</option>
-                <option value="SHIPMENT">📦 Shipment / Job Issue</option>
-                <option value="VEHICLE">🚛 Vehicle / Registration</option>
-                <option value="OTHER">❓ Other</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Subject *</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="Brief description of your issue"
-                value={ticketSubject}
-                onChange={(e) => setTicketSubject(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Detailed Description *</label>
-            <textarea
-              className="form-input"
-              rows={4}
-              style={{ resize: 'vertical', lineHeight: 1.6 }}
-              placeholder="Describe your issue in detail…"
-              value={ticketDesc}
-              onChange={(e) => setTicketDesc(e.target.value)}
-              required
-            />
-          </div>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            style={{ width: '100%', padding: '0.85rem' }}
-            disabled={ticketSubmitting}
-          >
-            {ticketSubmitting ? (
-              <><FaSpinner size={16} style={{ marginRight: 8, animation: 'spin 1s linear infinite' }} />Submitting…</>
-            ) : (
-              <><FaHeadset size={16} style={{ marginRight: 8 }} />Submit Ticket</>
-            )}
-          </button>
-        </form>
-      </div>
-
-      {/* My Tickets List */}
-      <div className="glass-card">
-        <h3 className="form-section-title">
-          <FaHeadset size={18} style={{ color: '#6366f1' }} />
-          <span>My Tickets ({tickets.length})</span>
-        </h3>
-
-        {tickets.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
-            <FaHeadset size={40} style={{ marginBottom: '0.75rem', opacity: 0.3 }} />
-            <p>No tickets raised yet. Use the form above to get help.</p>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {tickets.map((ticket) => {
-              const statusColor = {
-                OPEN: '#3b82f6',
-                IN_PROGRESS: '#f59e0b',
-                RESOLVED: '#10b981',
-                CLOSED: '#6b7280',
-              }[ticket.status] || '#6b7280';
-              const statusLabel = {
-                OPEN: '🟦 Open',
-                IN_PROGRESS: '🟡 In Progress',
-                RESOLVED: '✅ Resolved',
-                CLOSED: '⬛ Closed',
-              }[ticket.status] || ticket.status;
-              return (
-                <div
-                  key={ticket.id}
-                  style={{
-                    border: '1px solid var(--border-light)',
-                    borderLeft: `4px solid ${statusColor}`,
-                    borderRadius: 'var(--radius-md)',
-                    padding: '1.25rem',
-                    background: 'var(--bg-dark)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
-                    <div>
-                      <span
-                        style={{
-                          fontSize: '0.7rem',
-                          fontFamily: 'monospace',
-                          color: 'var(--text-muted)',
-                          display: 'block',
-                          marginBottom: '0.2rem',
-                        }}
-                      >
-                        #{ticket.id?.substring(0, 8)} · {ticket.category}
-                      </span>
-                      <strong style={{ fontSize: '1rem', color: 'var(--text-primary)' }}>{ticket.subject}</strong>
-                    </div>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        color: statusColor,
-                        background: `${statusColor}18`,
-                        padding: '0.25rem 0.65rem',
-                        borderRadius: 50,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {statusLabel}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.5rem 0', lineHeight: 1.6 }}>
-                    {ticket.description}
-                  </p>
-                  {ticket.adminReply && (
-                    <div
-                      style={{
-                        marginTop: '0.75rem',
-                        padding: '0.75rem 1rem',
-                        background: 'rgba(16,185,129,0.07)',
-                        border: '1px solid rgba(16,185,129,0.2)',
-                        borderRadius: 'var(--radius-sm)',
-                      }}
-                    >
-                      <p
-                        style={{
-                          fontSize: '0.78rem',
-                          fontWeight: 700,
-                          color: '#10b981',
-                          marginBottom: '0.3rem',
-                        }}
-                      >
-                        🛡 Admin Reply:
-                      </p>
-                      <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6 }}>
-                        {ticket.adminReply}
-                      </p>
-                    </div>
-                  )}
-                  <p style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '0.6rem', marginBottom: 0 }}>
-                    Raised on: {new Date(ticket.createdAt).toLocaleString('en-IN')}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
   // ─── Main render ───────────────────────────────────────────────────────────────
   return (
-    <div className="container dashboard-container">
+    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-body)' }}>
+      {/* Main Content Area */}
+      <div className="dashboard-main-content">
       {/* Toast notifications */}
       {toast && (
         <div className="toast-container">
@@ -1536,39 +1325,7 @@ const DriverDashboard = () => {
         </div>
       </div>
 
-      {/* Tab bar */}
-      <div className="tabs-container">
-        {TABS.map((tab) => (
-          <button
-            key={tab}
-            className={`tab-btn${activeTab === tab ? ' active' : ''}`}
-            onClick={() => setActiveTab(tab)}
-          >
-            {tab === 'Overview' && <FaChartBar size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />}
-            {tab === 'My Vehicle' && <FaTruck size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />}
-            {tab === 'Active Jobs' && <FaCalendarAlt size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />}
-            {tab === 'Earnings' && <FaDollarSign size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />}
-            {tab === 'Support' && <FaHeadset size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />}
-            {tab}
-            {tab === 'Active Jobs' && activeJobs > 0 && (
-              <span
-                style={{
-                  marginLeft: 6,
-                  background: '#ef4444',
-                  color: '#fff',
-                  borderRadius: 50,
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  padding: '1px 6px',
-                  lineHeight: 1.4,
-                }}
-              >
-                {activeJobs}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+
 
       {/* Tab content */}
       <div>
@@ -1576,7 +1333,6 @@ const DriverDashboard = () => {
         {activeTab === 'My Vehicle' && renderMyVehicle()}
         {activeTab === 'Active Jobs' && renderActiveJobs()}
         {activeTab === 'Earnings' && renderEarnings()}
-        {activeTab === 'Support' && renderSupport()}
       </div>
 
       {/* Pickup Partner Modal */}
@@ -1626,6 +1382,7 @@ const DriverDashboard = () => {
         </div>
       )}
 
+      </div>
     </div>
   );
 };

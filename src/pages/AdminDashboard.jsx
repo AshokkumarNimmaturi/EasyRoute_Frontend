@@ -1,17 +1,36 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import { FaUser, FaUsers, FaEye, FaQuestionCircle, FaClock, FaPhone, FaEdit, FaArrowRight, FaSpinner, FaCalendarAlt, FaLayerGroup, FaChartLine, FaSearch, FaShieldVirus, FaBox, FaCheck, FaInfoCircle, FaExclamationCircle, FaTruck, FaTimes, FaShieldAlt, FaCheckCircle, FaEnvelope, FaDollarSign, FaBan, FaUnlock, FaCodeBranch, FaSyncAlt, FaExternalLinkAlt, FaHeadset, FaReply } from 'react-icons/fa';
 import Profile from './Profile';
+import axios from 'axios';
 const AdminDashboard = () => {
   const { user } = useContext(AuthContext);
   // Navigation Tabs: 'metrics' | 'profile' | 'users' | 'trucks' | 'fleet' | 'pairings' | 'track' | 'logs'
   const [activeTab, setActiveTab] = useState('metrics');
+  const location = useLocation();
+
+  useEffect(() => {
+    const path = location.pathname.toLowerCase();
+    if (path.includes('profile')) setActiveTab('profile');
+    else if (path.includes('users')) setActiveTab('users');
+    else if (path.includes('trucks')) setActiveTab('trucks');
+    else if (path.includes('fleet')) setActiveTab('fleet');
+    else if (path.includes('pairings')) setActiveTab('pairings');
+    else if (path.includes('track')) setActiveTab('track');
+    else if (path.includes('logs')) setActiveTab('logs');
+    else if (path.includes('support')) setActiveTab('support');
+    else if (path.includes('rates')) setActiveTab('rates');
+    else if (path.includes('versions')) setActiveTab('versions');
+    else if (path.includes('notifications')) setActiveTab('notifications');
+    else setActiveTab('metrics');
+  }, [location.pathname]);
   
   // Data States
   const [summary, setSummary] = useState(null);
   const [appVersions, setAppVersions] = useState([]);
+  const [versionControlInfo, setVersionControlInfo] = useState(null);
   const [newVersionForm, setNewVersionForm] = useState({ platform: 'WEB', versionNumber: '', apiVersion: 'V2', status: 'ACTIVE', isMandatoryUpdate: false });
   const [users, setUsers] = useState([]);
   const [trucks, setTrucks] = useState([]);
@@ -64,6 +83,17 @@ const AdminDashboard = () => {
   const [statusOverrideTarget, setStatusOverrideTarget] = useState('');
   const [cancellationReasonText, setCancellationReasonText] = useState('');
 
+  // Notification Config States
+  const [notificationConfig, setNotificationConfig] = useState(null);
+  const [notificationSaving, setNotificationSaving] = useState(false);
+
+  // Force Notify State
+  const [openForceNotifyModal, setOpenForceNotifyModal] = useState(false);
+  const [forceNotifyTarget, setForceNotifyTarget] = useState('ALL');
+  const [forceNotifyUserId, setForceNotifyUserId] = useState('');
+  const [forceNotifySubject, setForceNotifySubject] = useState('');
+  const [forceNotifyMessage, setForceNotifyMessage] = useState('');
+
   const showToast = (type, message) => {
     setToast({ type, message });
     setTimeout(() => setToast(null), 4000);
@@ -112,12 +142,50 @@ const AdminDashboard = () => {
       const versionsRes = await api.get('/admin/versions');
       setAppVersions(versionsRes.data || []);
       
+      // 11. Fetch Version Control UI Metadata
+      try {
+        const vcInfoRes = await axios.get(`${import.meta.env.VITE_API_V2_URL}/metadata/ui-config/VERSION_CONTROL_INFO`);
+        const parsedVcInfo = typeof vcInfoRes.data === 'string' ? JSON.parse(vcInfoRes.data) : vcInfoRes.data;
+        setVersionControlInfo(parsedVcInfo);
+      } catch (vcErr) {
+        console.warn("Could not fetch version control info", vcErr);
+      }
+
+      // 12. Fetch Notification Service Config
+      try {
+        const notifRes = await api.get('/notifications/config');
+        setNotificationConfig(notifRes.data);
+      } catch (notifErr) {
+        console.warn("Could not fetch notification config", notifErr);
+      }
+
     } catch (err) {
       console.error(err);
       const msg = err.response?.data?.message || err.message || 'Unknown error';
       showToast('error', `Failed to retrieve administrative data: ${msg}`);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForceNotify = async (e) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      await api.post('/admin/notify/force', {
+        target: forceNotifyTarget,
+        userId: forceNotifyTarget === 'INDIVIDUAL' ? forceNotifyUserId : null,
+        subject: forceNotifySubject,
+        message: forceNotifyMessage
+      });
+      showToast('success', 'Force notification dispatched successfully!');
+      setOpenForceNotifyModal(false);
+      setForceNotifySubject('');
+      setForceNotifyMessage('');
+    } catch (err) {
+      showToast('error', err.response?.data?.message || err.message || 'Failed to dispatch notification');
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -342,7 +410,7 @@ const AdminDashboard = () => {
   });
 
   return (
-    <div className="container dashboard-container">
+    <div style={{ display: 'flex', minHeight: 'calc(100vh - 70px)', background: 'var(--bg-dark)' }}>
       {/* Toast */}
       {toast && (
         <div className="toast-container">
@@ -355,54 +423,25 @@ const AdminDashboard = () => {
         </div>
       )}
 
-      {/* Header */}
-      <div className="dashboard-header">
-        <div>
-          <h1 className="dashboard-title">Platform Operations Board</h1>
-          <p className="dashboard-subtitle">Suspend profiles, verify haulage documents, and consolidated route assignments</p>
+      {/* Main Content Area */}
+      <div className="dashboard-main-content">
+        {/* Header */}
+        <div className="dashboard-header">
+          <div>
+            <h1 className="dashboard-title">Platform Operations Board</h1>
+            <p className="dashboard-subtitle">Suspend profiles, verify haulage documents, and consolidated route assignments</p>
+          </div>
+          <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <button className="btn btn-primary" onClick={() => setOpenForceNotifyModal(true)}>
+              <FaEnvelope size={16} />
+              <span>Send Global Message</span>
+            </button>
+            <button className="btn btn-secondary" onClick={fetchDashboardData} disabled={loading}>
+              <FaSyncAlt size={16} className={loading ? 'pulse-icon' : ''} />
+              <span>Sync Data</span>
+            </button>
+          </div>
         </div>
-        <button className="btn btn-secondary" onClick={fetchDashboardData} disabled={loading}>
-          <FaSyncAlt size={16} className={loading ? 'pulse-icon' : ''} />
-          <span>Sync Data</span>
-        </button>
-      </div>
-
-      {/* Tabs */}
-      <div className="tabs-container" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '2rem' }}>
-        <button className={`tab-btn ${activeTab === 'metrics' ? 'active' : ''}`} onClick={() => setActiveTab('metrics')}>
-          <FaChartLine size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Metrics
-        </button>
-        <button className={`tab-btn ${activeTab === 'profile' ? 'active' : ''}`} onClick={() => setActiveTab('profile')}>
-          <FaUser size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> My Admin Profile
-        </button>
-        <button className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`} onClick={() => setActiveTab('users')}>
-          <FaUsers size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Users Manager ({users.length})
-        </button>
-        <button className={`tab-btn ${activeTab === 'fleet' ? 'active' : ''}`} onClick={() => setActiveTab('fleet')}>
-          <FaTruck size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Fleet Registry ({trucks.length})
-        </button>
-        <button className={`tab-btn ${activeTab === 'trucks' ? 'active' : ''}`} onClick={() => setActiveTab('trucks')}>
-          <FaShieldVirus size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Approvals ({pendingTrucks.length})
-        </button>
-        <button className={`tab-btn ${activeTab === 'track' ? 'active' : ''}`} onClick={() => setActiveTab('track')}>
-          <FaBox size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Track Shipments ({allShipments.length})
-        </button>
-        <button className={`tab-btn ${activeTab === 'pairings' ? 'active' : ''}`} onClick={() => setActiveTab('pairings')}>
-          <FaLayerGroup size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Consolidation ({pendingShipments.length})
-        </button>
-        <button className={`tab-btn ${activeTab === 'rates' ? 'active' : ''}`} onClick={() => setActiveTab('rates')}>
-          <FaDollarSign size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Rate Management
-        </button>
-        <button className={`tab-btn ${activeTab === 'logs' ? 'active' : ''}`} onClick={() => setActiveTab('logs')}>
-          <FaShieldAlt size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Audit Logs
-        </button>
-        <button className={`tab-btn ${activeTab === 'support' ? 'active' : ''}`} onClick={() => setActiveTab('support')}>
-          <FaHeadset size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Support Tickets {supportTickets.filter(t => t.status === 'OPEN').length > 0 && <span style={{ marginLeft: 4, background: '#ef4444', color: '#fff', borderRadius: 50, fontSize: '0.68rem', fontWeight: 700, padding: '1px 6px' }}>{supportTickets.filter(t => t.status === 'OPEN').length}</span>}
-        </button>
-        <button className={`tab-btn ${activeTab === 'versions' ? 'active' : ''}`} onClick={() => setActiveTab('versions')}>
-          <FaCodeBranch size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Version Control
-        </button>
-      </div>
 
       {loading && !summary ? (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '400px', gap: '1rem' }}>
@@ -1423,6 +1462,13 @@ const AdminDashboard = () => {
                 Manage API assignments for mobile client installations.
               </p>
               
+              {versionControlInfo && (
+                <div style={{ background: 'var(--bg-dark)', padding: '1rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', border: '1px solid var(--border-light)' }}>
+                  <h4 style={{ color: 'var(--color-primary)', marginBottom: '0.5rem', fontSize: '0.9rem' }}>{versionControlInfo.title}</h4>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: '1.5' }}>{versionControlInfo.description}</p>
+                </div>
+              )}
+              
               <div className="table-wrapper">
                 <table className="data-table">
                   <thead>
@@ -1508,7 +1554,7 @@ const AdminDashboard = () => {
                       value={newVersionForm.apiVersion}
                       onChange={(e) => setNewVersionForm({...newVersionForm, apiVersion: e.target.value})}
                     >
-                      <option value="V1">V1 (Legacy)</option>
+                      <option value="V1">V1 (Core API)</option>
                       <option value="V2">V2 (Dynamic Metadata)</option>
                     </select>
                   </div>
@@ -1532,6 +1578,123 @@ const AdminDashboard = () => {
               </form>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* TAB: NOTIFICATION SETTINGS */}
+      {activeTab === 'notifications' && (
+        <div className="glass-card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
+            <FaEnvelope size={24} style={{ color: 'var(--color-primary)' }} />
+            <h2 style={{ margin: 0, fontSize: '1.5rem', color: 'var(--text-primary)' }}>Notification Command Center</h2>
+          </div>
+          
+          <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>
+            Control global communication settings across the platform. These switches act as master overrides for the Notification Microservice.
+          </p>
+
+          {!notificationConfig ? (
+            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+              <FaSpinner size={24} className="pulse-icon" style={{ animation: 'spin 1s linear infinite' }} />
+              <p style={{ marginTop: '1rem' }}>Connecting to Notification Service...</p>
+            </div>
+          ) : (
+            <div className="grid-2" style={{ gap: '2rem' }}>
+              
+              <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)' }}>
+                <h3 style={{ marginTop: 0, marginBottom: '1.5rem', color: 'var(--color-secondary)' }}>Master Kill Switches</h3>
+                
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                  <div>
+                    <strong style={{ display: 'block', color: 'var(--text-primary)' }}>Email Notifications</strong>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Send booking confirmations and alerts via Email</span>
+                  </div>
+                  <label className="toggle-switch">
+                    <input 
+                      type="checkbox" 
+                      checked={notificationConfig.emailEnabled} 
+                      onChange={async (e) => {
+                        const newVal = e.target.checked;
+                        setNotificationConfig({...notificationConfig, emailEnabled: newVal});
+                        try {
+                          await api.put('/notifications/config', { emailEnabled: newVal });
+                          showToast('success', 'Email notifications ' + (newVal ? 'enabled' : 'disabled'));
+                        } catch (err) {
+                          showToast('error', 'Failed to save setting');
+                          setNotificationConfig({...notificationConfig, emailEnabled: !newVal});
+                        }
+                      }}
+                    />
+                    <span className="toggle-slider"></span>
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <strong style={{ display: 'block', color: 'var(--text-primary)' }}>WhatsApp Alerts</strong>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Send real-time OTPs and driver updates via WhatsApp</span>
+                  </div>
+                  <label className="toggle-switch">
+                    <input 
+                      type="checkbox" 
+                      checked={notificationConfig.whatsappEnabled} 
+                      onChange={async (e) => {
+                        const newVal = e.target.checked;
+                        setNotificationConfig({...notificationConfig, whatsappEnabled: newVal});
+                        try {
+                          await api.put('/notifications/config', { whatsappEnabled: newVal });
+                          showToast('success', 'WhatsApp notifications ' + (newVal ? 'enabled' : 'disabled'));
+                        } catch (err) {
+                          showToast('error', 'Failed to save setting');
+                          setNotificationConfig({...notificationConfig, whatsappEnabled: !newVal});
+                        }
+                      }}
+                    />
+                    <span className="toggle-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)' }}>
+                <h3 style={{ marginTop: 0, marginBottom: '1.5rem', color: 'var(--color-secondary)' }}>Batching & Frequency</h3>
+                
+                <div className="form-group">
+                  <label className="form-label">Alert Frequency</label>
+                  <select 
+                    className="form-select"
+                    value={notificationConfig.frequency}
+                    onChange={async (e) => {
+                      const newVal = e.target.value;
+                      setNotificationConfig({...notificationConfig, frequency: newVal});
+                      try {
+                        await api.put('/notifications/config', { frequency: newVal });
+                        showToast('success', 'Notification frequency updated to ' + newVal);
+                      } catch (err) {
+                        showToast('error', 'Failed to save frequency');
+                      }
+                    }}
+                  >
+                    <option value="REALTIME">Real-time (Immediate)</option>
+                    <option value="HOURLY">Hourly Batch (Consolidated)</option>
+                    <option value="DAILY">Daily Digest (End of Day)</option>
+                  </select>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
+                    Critical alerts (like OTPs) will always be real-time, regardless of this setting.
+                  </p>
+                </div>
+
+                <div style={{ marginTop: '2rem', padding: '1rem', background: 'rgba(0,255,100,0.05)', border: '1px solid rgba(0,255,100,0.2)', borderRadius: 'var(--radius-sm)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#00e664', fontWeight: 600 }}>
+                    <FaCheckCircle /> Service Status: {notificationConfig.status}
+                  </div>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.5rem', margin: 0 }}>
+                    Successfully connected to internal message broker (RabbitMQ).
+                  </p>
+                </div>
+              </div>
+
+            </div>
+          )}
         </div>
       )}
 
@@ -1736,6 +1899,55 @@ const AdminDashboard = () => {
           </div>
         </div>
       )}
+
+      {/* Force Notification Modal */}
+      {openForceNotifyModal && (
+        <div className="modal-overlay" onClick={(e) => { if (e.target.className === 'modal-overlay') setOpenForceNotifyModal(false) }}>
+          <div className="modal-content" style={{ maxWidth: '600px' }}>
+            <div className="modal-header">
+              <h3>Send Manual Notification</h3>
+              <button className="icon-btn" onClick={() => setOpenForceNotifyModal(false)}><FaTimes /></button>
+            </div>
+            <div className="modal-body">
+              <form onSubmit={handleForceNotify} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div className="form-group">
+                  <label className="form-label">Target Audience</label>
+                  <select className="form-select" value={forceNotifyTarget} onChange={(e) => setForceNotifyTarget(e.target.value)}>
+                    <option value="ALL">All Registered Users</option>
+                    <option value="INDIVIDUAL">Specific Individual User</option>
+                  </select>
+                </div>
+                {forceNotifyTarget === 'INDIVIDUAL' && (
+                  <div className="form-group">
+                    <label className="form-label">Select User</label>
+                    <select className="form-select" value={forceNotifyUserId} onChange={(e) => setForceNotifyUserId(e.target.value)} required>
+                      <option value="">-- Choose User --</option>
+                      {users.map(u => (
+                        <option key={u.id} value={u.id}>{u.name} ({u.email} - {u.role})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="form-group">
+                  <label className="form-label">Subject</label>
+                  <input type="text" className="form-input" required value={forceNotifySubject} onChange={(e) => setForceNotifySubject(e.target.value)} placeholder="Email Subject" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Message</label>
+                  <textarea rows="4" className="form-textarea" required value={forceNotifyMessage} onChange={(e) => setForceNotifyMessage(e.target.value)} placeholder="Enter the message body here." />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem', gap: '1rem' }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setOpenForceNotifyModal(false)}>Cancel</button>
+                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>
+                    {actionLoading ? 'Dispatching...' : 'Dispatch Message'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
     </div>
   );
 };

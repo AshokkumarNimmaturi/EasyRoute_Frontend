@@ -49,9 +49,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (name, email, phone, password, role, extraFields = {}) => {
+  const register = async (name, email, phone, password, role) => {
     try {
-      await api.post('/auth/register', { name, email, phone, password, role, ...extraFields });
+      await api.post('/auth/register', { name, email, phone, password, role });
     } catch (error) {
       throw error.message || (error.errors && error.errors[0]?.message) || 'Registration failed';
     }
