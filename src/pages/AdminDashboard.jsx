@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import { FaUser, FaUsers, FaEye, FaQuestionCircle, FaClock, FaPhone, FaEdit, FaArrowRight, FaSpinner, FaCalendarAlt, FaLayerGroup, FaChartLine, FaSearch, FaShieldVirus, FaBox, FaCheck, FaInfoCircle, FaExclamationCircle, FaTruck, FaTimes, FaShieldAlt, FaCheckCircle, FaEnvelope, FaDollarSign, FaBan, FaUnlock, FaCodeBranch, FaSyncAlt, FaExternalLinkAlt, FaHeadset, FaReply } from 'react-icons/fa';
@@ -10,6 +10,7 @@ const AdminDashboard = () => {
   // Navigation Tabs: 'metrics' | 'profile' | 'users' | 'trucks' | 'fleet' | 'pairings' | 'track' | 'logs'
   const [activeTab, setActiveTab] = useState('metrics');
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const path = location.pathname.toLowerCase();
@@ -378,19 +379,20 @@ const AdminDashboard = () => {
   });
 
   // Filter verified, available trucks for pairing
-  const availableTrucks = trucks.filter(t => t.verified && t.available);
+  const availableTrucks = trucks.filter(t => (t.verified ?? t.isVerified) && (t.available ?? t.isAvailable));
 
   // Filter fleet registry
   const filteredFleet = trucks.filter(truck => {
-    const matchesSearch = truck.registrationNumber.toLowerCase().includes(fleetSearch.toLowerCase()) || 
-                          truck.ownerName.toLowerCase().includes(fleetSearch.toLowerCase());
+    const matchesSearch = (truck.registrationNumber || '').toLowerCase().includes(fleetSearch.toLowerCase()) || 
+                          (truck.ownerName || '').toLowerCase().includes(fleetSearch.toLowerCase());
     const matchesType = fleetTypeFilter ? truck.truckType === fleetTypeFilter : true;
     
     let matchesVerified = true;
+    const isTruckVerified = truck.verified ?? truck.isVerified;
     if (fleetVerifiedFilter === 'verified') {
-      matchesVerified = truck.verified;
+      matchesVerified = isTruckVerified;
     } else if (fleetVerifiedFilter === 'unverified') {
-      matchesVerified = !truck.verified;
+      matchesVerified = !isTruckVerified;
     }
     
     return matchesSearch && matchesType && matchesVerified;
@@ -455,7 +457,12 @@ const AdminDashboard = () => {
             <div>
               {/* Financial Summary */}
               <div className="stat-grid">
-                <div className="stat-card" style={{ borderLeft: '4px solid var(--color-secondary)' }}>
+                <div 
+                  className="stat-card" 
+                  style={{ borderLeft: '4px solid var(--color-secondary)', cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/track')}
+                  title="View Revenue & Deliveries"
+                >
                   <div className="stat-icon" style={{ background: 'var(--color-secondary-glow)', color: 'var(--color-secondary)' }}>
                     <FaDollarSign size={20} />
                   </div>
@@ -465,7 +472,12 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
-                <div className="stat-card" style={{ borderLeft: '4px solid var(--color-primary)' }}>
+                <div 
+                  className="stat-card" 
+                  style={{ borderLeft: '4px solid var(--color-primary)', cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/fleet')}
+                  title="View Transporters & Fleet"
+                >
                   <div className="stat-icon" style={{ background: 'var(--color-primary-glow)', color: 'var(--color-primary)' }}>
                     <FaDollarSign size={20} />
                   </div>
@@ -475,7 +487,12 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
-                <div className="stat-card" style={{ borderLeft: '4px solid var(--color-accent)' }}>
+                <div 
+                  className="stat-card" 
+                  style={{ borderLeft: '4px solid var(--color-accent)', cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/rates')}
+                  title="Manage Rate Cards"
+                >
                   <div className="stat-icon" style={{ background: 'rgba(255, 120, 0, 0.15)', color: 'var(--color-accent)' }}>
                     <FaDollarSign size={20} />
                   </div>
@@ -491,7 +508,12 @@ const AdminDashboard = () => {
                 Delivery Log Metrics
               </h4>
               <div className="stat-grid">
-                <div className="stat-card">
+                <div 
+                  className="stat-card"
+                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/track')}
+                  title="View All Shipments"
+                >
                   <div className="stat-icon" style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--text-primary)' }}>
                     <FaBox size={20} />
                   </div>
@@ -501,7 +523,12 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
-                <div className="stat-card">
+                <div 
+                  className="stat-card"
+                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/pairings')}
+                  title="Consolidate & Assign Cargo"
+                >
                   <div className="stat-icon" style={{ background: 'var(--color-primary-glow)', color: 'var(--color-primary)' }}>
                     <FaLayerGroup size={20} />
                   </div>
@@ -511,7 +538,12 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
-                <div className="stat-card">
+                <div 
+                  className="stat-card"
+                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/track')}
+                  title="View In-Transit Deliveries"
+                >
                   <div className="stat-icon" style={{ background: 'rgba(0, 230, 180, 0.1)', color: '#00e6b4' }}>
                     <FaChartLine size={20} />
                   </div>
@@ -521,7 +553,12 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
-                <div className="stat-card">
+                <div 
+                  className="stat-card"
+                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/track')}
+                  title="View Delivered Shipments"
+                >
                   <div className="stat-icon" style={{ background: 'rgba(0, 230, 100, 0.1)', color: '#00e664' }}>
                     <FaCheck size={20} />
                   </div>
@@ -537,7 +574,12 @@ const AdminDashboard = () => {
                 Registration Metrics
               </h4>
               <div className="stat-grid">
-                <div className="stat-card">
+                <div 
+                  className="stat-card"
+                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/users')}
+                  title="Manage Platform Accounts"
+                >
                   <div className="stat-icon" style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--text-primary)' }}>
                     <FaUsers size={20} />
                   </div>
@@ -547,7 +589,12 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
-                <div className="stat-card">
+                <div 
+                  className="stat-card"
+                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/fleet')}
+                  title="View All Transporters & Fleet"
+                >
                   <div className="stat-icon" style={{ background: 'var(--color-secondary-glow)', color: 'var(--color-secondary)' }}>
                     <FaUsers size={20} />
                   </div>
@@ -557,7 +604,12 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
-                <div className="stat-card">
+                <div 
+                  className="stat-card"
+                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/trucks')}
+                  title="Review Pending Truck Approvals"
+                >
                   <div className="stat-icon" style={{ background: 'rgba(255, 170, 0, 0.1)', color: '#ffa31a' }}>
                     <FaTruck size={20} />
                   </div>
@@ -567,7 +619,12 @@ const AdminDashboard = () => {
                   </div>
                 </div>
 
-                <div className="stat-card">
+                <div 
+                  className="stat-card"
+                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  onClick={() => navigate('/admin/fleet')}
+                  title="View Verified Active Fleet"
+                >
                   <div className="stat-icon" style={{ background: 'rgba(0, 230, 100, 0.1)', color: '#00e664' }}>
                     <FaTruck size={20} />
                   </div>
@@ -904,32 +961,25 @@ const AdminDashboard = () => {
                         value={selectedTruckId}
                         onChange={(e) => setSelectedTruckId(e.target.value)}
                       >
-                        <option value="">Select available verified truck...</option>
+                        <option value="">Select available verified truck ({availableTrucks.length} available)...</option>
                         {availableTrucks
                           .filter(tr => {
-                            if (!routeSearch) return true;
-                            const searchStr = routeSearch.toLowerCase();
+                            if (!routeSearch || !routeSearch.trim()) return true;
+                            const searchStr = routeSearch.toLowerCase().trim();
                             const routeArea = (tr.currentRouteArea || '').toLowerCase();
+                            if (!routeArea) return true; // Show truck if no restriction
                             
-                            if (routeArea.includes(searchStr)) return true;
+                            if (routeArea.includes(searchStr) || searchStr.includes(routeArea)) return true;
                             
-                            // Smart alias matching (e.g., "hyderabad" matches "hyd")
-                            if (searchStr.length >= 3 && routeArea.includes(searchStr.substring(0, 3))) return true;
+                            // Check word-by-word (e.g. "Hyderabad", "Telangana")
+                            const searchWords = searchStr.split(/[\s,.-]+/).filter(w => w.length >= 3);
+                            const routeWords = routeArea.split(/[\s,.-]+/).filter(w => w.length >= 3);
                             
-                            // Check if routeArea words match searchStr words
-                            const searchWords = searchStr.split(/[\s,.-]+/);
-                            const routeWords = routeArea.split(/[\s,.-]+/);
+                            if (searchWords.length === 0) return true;
                             
-                            for (let sw of searchWords) {
-                              if (sw.length >= 3) {
-                                for (let rw of routeWords) {
-                                  if (rw.includes(sw.substring(0,3)) || sw.includes(rw.substring(0,3))) {
-                                    return true;
-                                  }
-                                }
-                              }
-                            }
-                            return false;
+                            return searchWords.some(sw => 
+                              routeWords.some(rw => rw.includes(sw) || sw.includes(rw))
+                            );
                           })
                           .map(tr => {
                           const capacityKg = tr.capacityTons * 1000;
@@ -1033,14 +1083,14 @@ const AdminDashboard = () => {
                         <td>{truck.truckType} ({truck.capacityTons} Tons)</td>
                         <td>{truck.currentRouteArea || 'All Routes'}</td>
                         <td>
-                          {truck.available ? (
+                          {(truck.available ?? truck.isAvailable) ? (
                             <span className="badge badge-delivered">Online</span>
                           ) : (
                             <span className="badge">Offline</span>
                           )}
                         </td>
                         <td>
-                          {truck.verified ? (
+                          {(truck.verified ?? truck.isVerified) ? (
                             <span className="badge badge-delivered">Approved</span>
                           ) : (
                             <span className="badge badge-pending">Pending</span>
@@ -1051,7 +1101,7 @@ const AdminDashboard = () => {
                             <a href={truck.rcDocumentUrl} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm" style={{ padding: '0.2rem 0.5rem' }}>
                               <FaEye size={12} /> RC
                             </a>
-                            {!truck.verified && (
+                            {!(truck.verified ?? truck.isVerified) && (
                               <>
                                 <button
                                   className="btn btn-danger btn-sm"
@@ -1456,27 +1506,36 @@ const AdminDashboard = () => {
             <div>
               <h3 className="form-section-title">
                 <FaCodeBranch size={20} />
-                <span>Version Control Matrix</span>
+                <span>App & Client Release Manager</span>
               </h3>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '1rem' }}>
-                Manage API assignments for mobile client installations.
+                Control which client versions (Web, Android, iOS) can access the platform and mandate upgrades for outdated apps.
               </p>
               
-              {versionControlInfo && (
-                <div style={{ background: 'var(--bg-dark)', padding: '1rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', border: '1px solid var(--border-light)' }}>
-                  <h4 style={{ color: 'var(--color-primary)', marginBottom: '0.5rem', fontSize: '0.9rem' }}>{versionControlInfo.title}</h4>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: '1.5' }}>{versionControlInfo.description}</p>
+              <div style={{ 
+                background: 'rgba(234, 179, 8, 0.08)', 
+                padding: '1rem', 
+                borderRadius: 'var(--radius-md)', 
+                marginBottom: '1.5rem', 
+                border: '1px solid rgba(234, 179, 8, 0.25)' 
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
+                  <span style={{ fontSize: '1rem' }}>💡</span>
+                  <strong style={{ color: 'var(--text-primary)', fontSize: '0.88rem' }}>How does Version Control work?</strong>
                 </div>
-              )}
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', lineHeight: '1.5', margin: 0 }}>
+                  Mobile apps installed on customer and driver phones cannot update immediately. When you release critical fixes, use 
+                  <strong> "Force Upgrade"</strong> to mandate that users update their app from the App Store or Play Store before continuing.
+                </p>
+              </div>
               
               <div className="table-wrapper">
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>Platform</th>
-                      <th>Version</th>
-                      <th>API</th>
-                      <th>Update</th>
+                      <th>App Version</th>
+                      <th>Upgrade Policy</th>
                       <th>Status</th>
                       <th>Action</th>
                     </tr>
@@ -1484,25 +1543,39 @@ const AdminDashboard = () => {
                   <tbody>
                     {appVersions.length === 0 ? (
                       <tr>
-                        <td colSpan="6" style={{ textAlign: 'center' }}>No version records found.</td>
+                        <td colSpan="5" style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-secondary)' }}>
+                          No version records registered yet. Fill out the form on the right to register your first release!
+                        </td>
                       </tr>
                     ) : (
                       appVersions.map(v => (
                         <tr key={v.id}>
-                          <td>{v.platform}</td>
-                          <td>{v.versionNumber}</td>
-                          <td><span className={`badge ${v.apiVersion === 'V2' ? 'badge-delivered' : 'badge-transit'}`}>{v.apiVersion}</span></td>
-                          <td>{v.isMandatoryUpdate ? 'Mandatory' : 'Optional'}</td>
+                          <td><strong>{v.platform}</strong></td>
+                          <td><code>{v.versionNumber}</code></td>
                           <td>
-                            <span className={`badge ${v.status === 'ACTIVE' ? 'badge-delivered' : 'badge-cancelled'}`}>{v.status}</span>
+                            <span style={{ 
+                              fontSize: '0.78rem', 
+                              padding: '0.2rem 0.5rem', 
+                              borderRadius: '4px',
+                              background: v.isMandatoryUpdate ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)',
+                              color: v.isMandatoryUpdate ? '#ef4444' : '#3b82f6',
+                              fontWeight: 600
+                            }}>
+                              {v.isMandatoryUpdate ? '⚠️ Force Upgrade' : '✓ Optional'}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`badge ${v.status === 'ACTIVE' ? 'badge-delivered' : 'badge-cancelled'}`}>
+                              {v.status}
+                            </span>
                           </td>
                           <td>
                             {v.status === 'ACTIVE' ? (
-                              <button className="btn btn-danger btn-sm" onClick={() => handleUpdateVersionStatus(v.id, 'DEPRECATED')}>
+                              <button className="btn btn-danger btn-sm" onClick={() => handleUpdateVersionStatus(v.id, 'DEPRECATED')} title="Retire this version">
                                 Deprecate
                               </button>
                             ) : (
-                              <button className="btn btn-secondary btn-sm" onClick={() => handleUpdateVersionStatus(v.id, 'ACTIVE')}>
+                              <button className="btn btn-secondary btn-sm" onClick={() => handleUpdateVersionStatus(v.id, 'ACTIVE')} title="Re-enable this version">
                                 Reactivate
                               </button>
                             )}
@@ -1517,63 +1590,95 @@ const AdminDashboard = () => {
 
             <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)' }}>
               <h3 className="form-section-title" style={{ marginTop: 0 }}>
-                <span>Register New Version</span>
+                <span>Register New App Release</span>
               </h3>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '-0.3rem', marginBottom: '1.2rem' }}>
+                Announce or enforce a new version of the Web, Android, or iOS client.
+              </p>
+
               <form onSubmit={handleCreateVersion}>
                 <div className="form-group">
-                  <label className="form-label">Platform target</label>
+                  <label className="form-label">
+                    Client Platform
+                    <span style={{ display: 'block', fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-secondary)' }}>
+                      Which application are you releasing?
+                    </span>
+                  </label>
                   <select 
                     className="form-select"
                     value={newVersionForm.platform}
                     onChange={(e) => setNewVersionForm({...newVersionForm, platform: e.target.value})}
                     required
                   >
-                    <option value="WEB">WEB</option>
-                    <option value="ANDROID">ANDROID</option>
-                    <option value="IOS">IOS</option>
+                    <option value="WEB">🌐 WEB (Browser Dashboard)</option>
+                    <option value="ANDROID">📱 ANDROID (Driver / Customer App)</option>
+                    <option value="IOS">🍎 IOS (Apple App Store)</option>
                   </select>
                 </div>
                 
                 <div className="form-group">
-                  <label className="form-label">Release Version (e.g. v2.1.0)</label>
+                  <label className="form-label">
+                    Release Version Number
+                    <span style={{ display: 'block', fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-secondary)' }}>
+                      Semantic version code published to users
+                    </span>
+                  </label>
                   <input
                     type="text"
                     className="form-input"
                     value={newVersionForm.versionNumber}
                     onChange={(e) => setNewVersionForm({...newVersionForm, versionNumber: e.target.value})}
-                    placeholder="v2.0.0"
+                    placeholder="e.g. v2.1.0 or v1.0.4"
                     required
                   />
                 </div>
 
-                <div className="grid-2" style={{ gap: '1rem' }}>
-                  <div className="form-group">
-                    <label className="form-label">API Mapping</label>
-                    <select 
-                      className="form-select"
-                      value={newVersionForm.apiVersion}
-                      onChange={(e) => setNewVersionForm({...newVersionForm, apiVersion: e.target.value})}
-                    >
-                      <option value="V1">V1 (Core API)</option>
-                      <option value="V2">V2 (Dynamic Metadata)</option>
-                    </select>
-                  </div>
-                  
-                  <div className="form-group" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                    <label className="form-label">Force Upgrade</label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', color: 'var(--text-primary)' }}>
-                      <input 
-                        type="checkbox"
-                        checked={newVersionForm.isMandatoryUpdate}
-                        onChange={(e) => setNewVersionForm({...newVersionForm, isMandatoryUpdate: e.target.checked})}
-                      />
-                      <span>Mandatory deployment</span>
-                    </label>
-                  </div>
+                <div className="form-group">
+                  <label className="form-label">
+                    Upgrade Policy
+                    <span style={{ display: 'block', fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-secondary)' }}>
+                      Force users to install?
+                    </span>
+                  </label>
+                  <label style={{ 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    gap: '0.5rem', 
+                    cursor: 'pointer', 
+                    padding: '0.65rem 0.85rem', 
+                    background: newVersionForm.isMandatoryUpdate ? 'rgba(239, 68, 68, 0.1)' : 'var(--bg-light, rgba(0,0,0,0.03))',
+                    borderRadius: 'var(--radius-sm)',
+                    border: newVersionForm.isMandatoryUpdate ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid var(--border-light)'
+                  }}>
+                    <input 
+                      type="checkbox"
+                      checked={newVersionForm.isMandatoryUpdate}
+                      onChange={(e) => setNewVersionForm({...newVersionForm, isMandatoryUpdate: e.target.checked})}
+                    />
+                    <span style={{ fontSize: '0.85rem', fontWeight: newVersionForm.isMandatoryUpdate ? 600 : 'normal' }}>
+                      {newVersionForm.isMandatoryUpdate ? '⚠️ Force Upgrade (Lock App until updated)' : 'Optional Update (User can update later)'}
+                    </span>
+                  </label>
                 </div>
 
-                <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '1rem' }} disabled={actionLoading}>
-                  {actionLoading ? 'Registering...' : 'Submit Version Entry'}
+                <div style={{ 
+                  marginTop: '0.8rem', 
+                  padding: '0.65rem 0.85rem', 
+                  borderRadius: 'var(--radius-sm)', 
+                  background: 'rgba(59, 130, 246, 0.06)', 
+                  border: '1px solid rgba(59, 130, 246, 0.15)',
+                  fontSize: '0.78rem',
+                  color: 'var(--text-secondary)'
+                }}>
+                  {newVersionForm.isMandatoryUpdate ? (
+                    <span>🚨 <strong>Strict Mode:</strong> Users on older versions will be blocked until they update.</span>
+                  ) : (
+                    <span>ℹ️ <strong>Flexible Mode:</strong> Users can continue using older versions or choose to update later.</span>
+                  )}
+                </div>
+
+                <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '1.2rem' }} disabled={actionLoading}>
+                  {actionLoading ? 'Registering...' : 'Publish Version Policy'}
                 </button>
               </form>
             </div>

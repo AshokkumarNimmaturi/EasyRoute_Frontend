@@ -208,6 +208,7 @@ const CustomerDashboardInner = () => {
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState('');
   const [selectedDetailedShipment, setSelectedDetailedShipment] = useState(null);
+  const [paymentGatewayDownModal, setPaymentGatewayDownModal] = useState(false);
 
   // ── Support ticket state ──────────────────────────────────────────────────
   const [supportCategory, setSupportCategory] = useState('Technical');
@@ -315,6 +316,7 @@ const CustomerDashboardInner = () => {
         pickupLat, pickupLng, dropLat, dropLng,
         distanceKm,
         paymentMode,
+        idempotencyKey: 'idemp_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
         scheduledPickupTime: new Date(scheduledPickupTime).toISOString().slice(0, 19),
         items: items.map(it => ({
           itemName:    it.itemName,
@@ -364,7 +366,11 @@ const CustomerDashboardInner = () => {
         });
         rzp.open();
       } else {
-        showToast('success', 'Shipment booked successfully!');
+        if (data.paymentGatewayFallbackActive) {
+          showToast('warning', `[Resilience Fallback] Payment Service returned HTTP ${data.paymentGatewayStatusCode || 503}. Order saved in PENDING state!`);
+        } else {
+          showToast('success', 'Shipment booked successfully!');
+        }
         fetchShipments();
         setActiveTab(1);
       }
@@ -373,8 +379,19 @@ const CustomerDashboardInner = () => {
       setScheduledPickupTime('');
       setItems([{ itemName: '', quantity: 1, weightKg: 10, description: '', fragile: false }]);
     } catch (err) {
-      setError(err.message || 'Booking failed');
-      showToast('error', err.message || 'Booking failed');
+      const errMsg = err.response?.data?.message || err.message || 'Booking failed';
+      setError(errMsg);
+
+      // Check if error is related to payment service being down / 503
+      if (
+        errMsg.toLowerCase().includes('payment service') ||
+        errMsg.includes('503') ||
+        err.response?.status === 503
+      ) {
+        setPaymentGatewayDownModal(true);
+      } else {
+        showToast('error', errMsg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -466,15 +483,27 @@ const CustomerDashboardInner = () => {
   const totalBookings    = shipments.length;
   const activeShipments  = shipments.filter(s => ['PENDING','ASSIGNED','PICKED','IN_TRANSIT'].includes(s.status)).length;
   const deliveredCount   = shipments.filter(s => s.status === 'DELIVERED').length;
-  const totalSpent       = shipments.reduce((acc, s) => acc + (parseFloat(s.estimatedCost) || 0), 0);
+
+  // Amount spent calculation:
+  // - Online Payment: counts if paid successfully (paymentStatus === 'SUCCESS')
+  // - Cash on Delivery (COD): counts ONLY when shipment is successfully DELIVERED
+  const totalSpent       = shipments.reduce((acc, s) => {
+    const cost = parseFloat(s.estimatedCost) || 0;
+    const isOnlinePaid = (s.paymentMode === 'ONLINE' || !s.paymentMode) && s.paymentStatus === 'SUCCESS';
+    const isCodDelivered = s.paymentMode === 'COD' && s.status === 'DELIVERED';
+    return (isOnlinePaid || isCodDelivered) ? acc + cost : acc;
+  }, 0);
 
   // Payment tab derived
   const pendingCost      = shipments
-    .filter(s => ['PENDING','ASSIGNED'].includes(s.status))
+    .filter(s => {
+      if (s.status === 'CANCELLED') return false;
+      const isOnlinePaid = (s.paymentMode === 'ONLINE' || !s.paymentMode) && s.paymentStatus === 'SUCCESS';
+      const isCodDelivered = s.paymentMode === 'COD' && s.status === 'DELIVERED';
+      return !isOnlinePaid && !isCodDelivered;
+    })
     .reduce((acc, s) => acc + (parseFloat(s.estimatedCost) || 0), 0);
-  const completedPayment = shipments
-    .filter(s => s.status === 'DELIVERED')
-    .reduce((acc, s) => acc + (parseFloat(s.estimatedCost) || 0), 0);
+  const completedPayment = totalSpent;
 
   // Mock bar chart data — spread totalSpent across 6 months
   const mockMonthlyData = MONTHS.map((m, i) => ({
@@ -1531,6 +1560,79 @@ const CustomerDashboardInner = () => {
               </div>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* Payment Gateway Service Down Modal */}
+      {paymentGatewayDownModal && (
+        <div className="modal-backdrop" onClick={() => setPaymentGatewayDownModal(false)}>
+          <div 
+            className="modal-card" 
+            style={{ maxWidth: '480px', textAlign: 'center', padding: '2rem' }} 
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{
+              width: '64px',
+              height: '64px',
+              borderRadius: '50%',
+              background: 'rgba(239, 68, 68, 0.12)',
+              color: '#ef4444',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '2rem',
+              margin: '0 auto 1.25rem auto'
+            }}>
+              💳⚠️
+            </div>
+
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
+              Payment Service Temporarily Unavailable
+            </h3>
+
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: '1.6', marginBottom: '1.5rem' }}>
+              We are currently experiencing technical difficulties connecting to our secure payment gateway (HTTP 503 Service Unavailable).
+            </p>
+
+            <div style={{
+              background: 'rgba(234, 179, 8, 0.08)',
+              border: '1px solid rgba(234, 179, 8, 0.25)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '0.85rem 1rem',
+              fontSize: '0.82rem',
+              color: 'var(--text-secondary)',
+              textAlign: 'left',
+              marginBottom: '1.5rem',
+              lineHeight: '1.5'
+            }}>
+              <strong>🛡️ No Money Deducted & No Order Placed:</strong>
+              <div style={{ marginTop: '0.25rem' }}>
+                Your bank account has not been charged and no shipment was booked. Please try booking again in a few moments, or select <strong>Cash on Delivery (COD)</strong> if urgent.
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+              <button 
+                type="button" 
+                className="btn btn-secondary" 
+                onClick={() => setPaymentGatewayDownModal(false)}
+                style={{ minWidth: '120px' }}
+              >
+                Close
+              </button>
+              <button 
+                type="button" 
+                className="btn btn-primary" 
+                onClick={() => {
+                  setPaymentGatewayDownModal(false);
+                  setPaymentMode('COD');
+                }}
+                style={{ minWidth: '160px' }}
+              >
+                Switch to COD
+              </button>
+            </div>
           </div>
         </div>
       )}
