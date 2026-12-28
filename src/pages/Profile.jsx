@@ -1,15 +1,15 @@
 import React, { useState, useContext, useEffect, useRef } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import api from '../api';
-import { FaUser, FaHashtag, FaChartLine, FaTimes, FaBox, FaChevronDown, FaEdit, FaArrowRight, FaInfoCircle, FaLock, FaShieldVirus, FaCheck, FaCheckCircle, FaChevronUp, FaStar, FaCreditCard, FaTruck, FaEye, FaSpinner, FaEyeSlash, FaExclamationCircle, FaExclamationTriangle, FaBookOpen, FaChartBar, FaAward, FaArrowUp, FaBriefcase, FaCalendarAlt, FaQuestionCircle, FaBuilding, FaPaperPlane, FaPhone, FaEnvelope, FaMapMarkerAlt, FaSave, FaShieldAlt } from 'react-icons/fa';
+import { FaUser, FaHashtag, FaChartLine, FaTimes, FaBox, FaChevronDown, FaEdit, FaArrowRight, FaInfoCircle, FaLock, FaShieldVirus, FaCheck, FaCheckCircle, FaChevronUp, FaStar, FaCreditCard, FaTruck, FaEye, FaSpinner, FaEyeSlash, FaExclamationCircle, FaExclamationTriangle, FaBookOpen, FaChartBar, FaAward, FaArrowUp, FaBriefcase, FaCalendarAlt, FaQuestionCircle, FaBuilding, FaPaperPlane, FaPhone, FaEnvelope, FaMapMarkerAlt, FaSave, FaShieldAlt, FaCamera, FaSyncAlt, FaHandshake, FaMoneyBillWave, FaTrafficLight, FaBolt } from 'react-icons/fa';
 
 // ─── Constants ─────────────────────────────────────────────────────────────
 
 const ROLE_CONFIG = {
-  ROLE_CUSTOMER: { label: 'Customer', icon: '👤' },
-  ROLE_DRIVER:   { label: 'Driver',   icon: '🚛' },
-  ROLE_PICKUP:   { label: 'Pickup Partner', icon: '📦' },
-  ROLE_ADMIN:    { label: 'Admin',    icon: '⚡' },
+  ROLE_CUSTOMER: { label: 'Customer', icon: FaUser },
+  ROLE_DRIVER:   { label: 'Driver',   icon: FaTruck },
+  ROLE_PICKUP:   { label: 'Pickup Partner', icon: FaBox },
+  ROLE_ADMIN:    { label: 'Admin',    icon: FaShieldAlt },
 };
 
 const INDIA_STATES = [
@@ -42,18 +42,16 @@ function calcCompleteness(profile, role) {
 
 // ─── Helper: Initials Avatar ────────────────────────────────────────────────
 
-function InitialsAvatar({ name, role, photoUrl, size = 88 }) {
-  const cfg = ROLE_CONFIG[role] || ROLE_CONFIG.ROLE_CUSTOMER;
+function InitialsAvatar({ name, role, photoUrl, size = 68 }) {
   const initials = (name || 'U').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%',
-      background: photoUrl ? 'transparent' : 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))',
-      border: '3px solid var(--color-primary)',
+      background: photoUrl ? '#f4f4f5' : 'linear-gradient(135deg, var(--color-primary), var(--color-accent))',
+      border: '2px solid var(--border-light)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      boxShadow: '0 0 0 4px var(--color-primary-glow), 0 8px 24px rgba(0,0,0,0.12)',
-      overflow: 'hidden', flexShrink: 0, margin: '0 auto',
-      fontSize: size / 3, fontWeight: 800, color: '#fff',
+      overflow: 'hidden', flexShrink: 0,
+      fontSize: size / 2.6, fontWeight: 700, color: '#fff',
       letterSpacing: '-0.02em'
     }}>
       {photoUrl ? <img src={photoUrl} alt={name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials}
@@ -108,6 +106,7 @@ const Profile = () => {
         const res = await api.get('/auth/me');
         const data = res.data.data;
         const merged = {
+          userCode: data.userCode || '',
           name: data.name || '',
           phone: data.phone || '',
           profilePhotoUrl: data.profilePhotoUrl || '',
@@ -166,6 +165,7 @@ const Profile = () => {
       const res = await api.put('/auth/me', form);
       const data = res.data.data;
       const updated = {
+        userCode: data.userCode || user?.userCode || '',
         name: data.name, phone: data.phone, profilePhotoUrl: data.profilePhotoUrl,
         address: data.address || '', city: data.city || '', state: data.state || '',
         pincode: data.pincode || '', bio: data.bio || '', gstin: data.gstin || '',
@@ -198,7 +198,7 @@ const Profile = () => {
     try {
       await api.put('/auth/me', { ...form, password: pwForm.newPassword });
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      showToast('success', '🔒 Password changed successfully! Keep it safe.');
+      showToast('success', 'Password changed successfully! Keep it safe.');
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to update password');
     } finally {
@@ -207,16 +207,37 @@ const Profile = () => {
   };
 
   // ── Contact submit ────────────────────────────────────────────────────────
-  const handleContact = (e) => {
+  const handleContact = async (e) => {
     e.preventDefault();
     if (!contactForm.subject.trim() || !contactForm.message.trim()) {
       showToast('error', 'Subject and message are required');
       return;
     }
-    const ticket = 'ER-' + Math.floor(100000 + Math.random() * 900000);
-    setContactTicket(ticket);
-    setContactForm({ subject: '', category: 'Technical Support', message: '' });
-    showToast('success', `Support ticket ${ticket} submitted`);
+    const categoryMap = {
+      'Payment & Billing': 'PAYMENT',
+      'Shipment Issue': 'SHIPMENT',
+      'Technical Support': 'OTHER',
+      'Account Moderation': 'OTHER',
+      'Security Concern': 'OTHER',
+      'Feature Request': 'OTHER',
+      'Other': 'OTHER',
+    };
+    setLoading(true);
+    try {
+      const res = await api.post('/tickets', {
+        subject: contactForm.subject,
+        description: contactForm.message,
+        category: categoryMap[contactForm.category] || 'OTHER',
+      });
+      const created = res.data?.data;
+      setContactTicket(created?.id || 'SUBMITTED');
+      setContactForm({ subject: '', category: 'Technical Support', message: '' });
+      showToast('success', 'Support ticket submitted successfully');
+    } catch (err) {
+      showToast('error', err.response?.data?.message || err.message || 'Failed to submit ticket');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // ── Profile Photo Upload ─────────────────────────────────────────────────────
@@ -261,20 +282,26 @@ const Profile = () => {
 
   const role = user?.role;
   const cfg = ROLE_CONFIG[role] || ROLE_CONFIG.ROLE_CUSTOMER;
+  const RoleIcon = cfg.icon;
   const completeness = calcCompleteness(form, role);
   const filteredFaqs = FAQ_ITEMS.filter(f =>
     f.roles.includes(role) &&
     (f.question.toLowerCase().includes(faqSearch.toLowerCase()) || f.answer.toLowerCase().includes(faqSearch.toLowerCase()))
   );
 
-  const tabDefs = [
-    { id: 'personal',      label: 'Personal Info',   icon: FaUser },
-    { id: 'professional',  label: 'Professional',    icon: FaBriefcase },
-    { id: 'security',      label: 'Security',        icon: FaLock },
-    { id: 'stats',         label: 'Statistics',        icon: FaChartBar },
-    { id: 'help',          label: 'Help & FAQ',      icon: FaBookOpen },
-    { id: 'contact',       label: 'Contact Admin',   icon: FaEnvelope },
-  ];
+  const tabDefs = role === 'ROLE_ADMIN'
+    ? [
+        { id: 'personal', label: 'Personal Info', icon: FaUser },
+        { id: 'security', label: 'Security',      icon: FaLock },
+      ]
+    : [
+        { id: 'personal',      label: 'Personal Info',   icon: FaUser },
+        { id: 'professional',  label: 'Professional',    icon: FaBriefcase },
+        { id: 'security',      label: 'Security',        icon: FaLock },
+        { id: 'stats',         label: 'Statistics',      icon: FaChartBar },
+        { id: 'help',          label: 'Help & FAQ',      icon: FaBookOpen },
+        { id: 'contact',       label: 'Contact Admin',   icon: FaEnvelope },
+      ];
 
   if (pageLoading) {
     return (
@@ -286,25 +313,28 @@ const Profile = () => {
   }
 
   return (
-    <div className="container" style={{ marginTop: '2rem', marginBottom: '4rem', maxWidth: '1100px' }}>
+    <div style={{ padding: '1.75rem 2.25rem', maxWidth: '1120px', margin: '0 auto', width: '100%' }}>
 
       {/* ── Toast ──────────────────────────────────────────────────────────── */}
       {toast && (
         <div className="toast-container">
           <div className={`toast toast-${toast.type}`} style={{ minWidth: 280 }}>
-            <span style={{ fontSize: '1.1rem' }}>{toast.type === 'success' ? '✓' : '✗'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center' }}>{toast.type === 'success' ? <FaCheck size={14} /> : <FaTimes size={14} />}</span>
             <span>{toast.message}</span>
           </div>
         </div>
       )}
 
-      {/* ── Profile Hero Card ──────────────────────────────────────────────── */}
-      <div className="glass-card" style={{
-        marginBottom: '1.5rem', padding: '2rem',
-        background: 'linear-gradient(135deg, var(--color-primary-glow) 0%, rgba(255,255,255,0.9) 60%)',
-        borderTop: '3px solid var(--color-primary)',
+      {/* ── Clean Top Account Header ───────────────────────────────────────── */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '1.25rem',
+        flexWrap: 'wrap',
+        marginBottom: '1rem'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
           {/* Avatar — clickable to upload */}
           <div
             style={{ position: 'relative', flexShrink: 0, cursor: 'pointer' }}
@@ -315,26 +345,24 @@ const Profile = () => {
               name={form.name}
               role={role}
               photoUrl={photoPreview || form.profilePhotoUrl}
-              size={88}
+              size={58}
             />
-            {/* Camera overlay */}
             <div
               className="photo-upload-overlay"
               style={{
                 position: 'absolute', inset: 0, borderRadius: '50%',
-                background: 'rgba(0,0,0,0.45)',
+                background: 'rgba(24,24,27,0.55)',
                 display: 'flex', flexDirection: 'column',
                 alignItems: 'center', justifyContent: 'center',
                 opacity: photoUploading ? 1 : 0,
                 transition: 'opacity 0.2s',
-                color: '#fff', fontSize: '0.62rem', fontWeight: 700, gap: 2,
+                color: '#fff', fontSize: '0.58rem', fontWeight: 700, gap: 1,
               }}
             >
               {photoUploading
-                ? <><span style={{ fontSize: '1.1rem' }}>⏳</span>Uploading…</>
-                : <><span style={{ fontSize: '1.3rem' }}>📷</span>Change</>}
+                ? <FaSpinner size={12} style={{ animation: 'spin 1s linear infinite' }} />
+                : <FaCamera size={13} />}
             </div>
-            {/* Hidden file input */}
             <input
               ref={fileInputRef}
               type="file"
@@ -344,139 +372,199 @@ const Profile = () => {
             />
           </div>
 
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.35rem' }}>
-              <h1 style={{ fontSize: '1.6rem', margin: 0 }}>{form.name || user?.name}</h1>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.2rem' }}>
+              <h1 style={{ fontSize: '1.35rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
+                {form.name || user?.name}
+              </h1>
               <span style={{
-                background: 'var(--color-primary-glow)', color: 'var(--color-primary)', border: '1px solid var(--border-light)',
-                borderRadius: 50, padding: '0.2rem 0.8rem', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.05em'
+                background: 'var(--color-primary-glow)', color: 'var(--color-primary)', border: '1px solid var(--border-focus)',
+                borderRadius: 5, padding: '0.12rem 0.5rem', fontSize: '0.72rem', fontWeight: 600,
+                display: 'inline-flex', alignItems: 'center', gap: '0.28rem'
               }}>
-                {cfg.icon} {cfg.label}
+                <RoleIcon size={10} /> {cfg.label}
               </span>
               {user?.emailVerified && (
-                <span style={{ background: 'rgba(16,185,129,0.12)', color: '#10b981', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 50, padding: '0.2rem 0.7rem', fontSize: '0.75rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                  <FaCheck size={11} /> Verified
+                <span style={{ background: 'var(--color-primary-glow)', color: 'var(--color-primary)', border: '1px solid var(--border-focus)', borderRadius: 5, padding: '0.12rem 0.5rem', fontSize: '0.72rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.22rem' }}>
+                  <FaCheck size={9} /> Verified
                 </span>
               )}
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: '0 0 0.75rem 0' }}>
-              {user?.email} {form.phone ? `· ${form.phone}` : ''} {form.city ? `· ${form.city}` : ''}
-            </p>
-
-            {/* Profile completeness bar */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div style={{ flex: 1, height: 6, background: 'var(--border-light)', borderRadius: 99, overflow: 'hidden', maxWidth: 200 }}>
-                <div style={{
-                  height: '100%', borderRadius: 99, transition: 'width 0.6s ease',
-                  width: `${completeness}%`,
-                  background: completeness >= 80 ? '#10b981' : completeness >= 50 ? '#f59e0b' : '#ef4444'
-                }} />
-              </div>
-              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: completeness >= 80 ? '#10b981' : completeness >= 50 ? '#f59e0b' : '#ef4444' }}>
-                {completeness}% Complete
-              </span>
-              {completeness < 100 && (
-                <button onClick={() => { setActiveTab('personal'); setEditMode(true); }}
-                  style={{ fontSize: '0.75rem', color: 'var(--color-primary)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline', padding: 0 }}>
-                  Complete Now →
+              {(form.userCode || user?.userCode) && (
+                <button
+                  type="button"
+                  title="Click to copy your Platform ID"
+                  onClick={() => {
+                    const code = form.userCode || user?.userCode;
+                    navigator.clipboard?.writeText(code);
+                    showToast('success', `Copied Platform ID: ${code}`);
+                  }}
+                  style={{
+                    fontFamily: 'monospace',
+                    background: '#ffffff',
+                    color: 'var(--text-secondary)',
+                    border: '1px solid var(--border-light)',
+                    borderRadius: 5,
+                    padding: '0.12rem 0.55rem',
+                    fontSize: '0.74rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    letterSpacing: '0.02em',
+                  }}
+                >
+                  {form.userCode || user?.userCode}
                 </button>
               )}
             </div>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: 0 }}>
+              {[user?.email, form.phone, form.city].filter(Boolean).join(' · ')} · Joined {user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : 'Recently'}
+            </p>
+          </div>
+        </div>
+
+        {/* Right Actions & Completeness */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#ffffff', border: '1px solid var(--border-light)', borderRadius: 8, padding: '0.42rem 0.75rem' }}>
+            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 500 }}>Profile</span>
+            <div style={{ width: 64, height: 5, background: '#f4f4f5', borderRadius: 99, overflow: 'hidden' }}>
+              <div style={{ height: '100%', borderRadius: 99, transition: 'width 0.5s ease', width: `${completeness}%`, background: 'var(--color-primary)' }} />
+            </div>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{completeness}%</span>
           </div>
 
-          {/* Member Since */}
-          <div style={{ textAlign: 'right', flexShrink: 0 }}>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Member Since</div>
-            <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.95rem' }}>
-              {user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : 'Recently Joined'}
-            </div>
-          </div>
+          {activeTab === 'personal' && !editMode && (
+            <button onClick={() => setEditMode(true)} className="btn btn-primary btn-sm" style={{ padding: '0.48rem 0.9rem', fontSize: '0.82rem', borderRadius: 8, boxShadow: 'none' }}>
+              <FaEdit size={12} /> <span>Edit Profile</span>
+            </button>
+          )}
+          {activeTab === 'personal' && editMode && (
+            <button onClick={() => setEditMode(false)} className="btn btn-secondary btn-sm" style={{ padding: '0.48rem 0.9rem', fontSize: '0.82rem', borderRadius: 8 }}>
+              <FaTimes size={12} /> <span>Cancel</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* ── Layout ─────────────────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: '1.5rem', alignItems: 'start' }}>
+      {/* ── Horizontal Underline Tabs (No Double Sidebar!) ─────────────────── */}
+      <div className="profile-tabs-bar" role="tablist">
+        {tabDefs.map(tab => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(tab.id)}
+              className={`profile-tab-btn ${isActive ? 'active' : ''}`}
+            >
+              <Icon size={13} style={{ color: isActive ? 'var(--color-primary)' : 'currentColor' }} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-        {/* ── Sidebar Navigation ──────────────────────────────────────────── */}
-        <div className="glass-card" style={{ padding: '0.75rem', position: 'sticky', top: '90px' }}>
-          {tabDefs.map(tab => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                style={{
-                  width: '100%', display: 'flex', alignItems: 'center', gap: '0.6rem',
-                  padding: '0.65rem 0.9rem', borderRadius: 'var(--radius-sm)',
-                  border: 'none', cursor: 'pointer', marginBottom: '0.2rem',
-                  fontFamily: 'var(--font-sans)', fontWeight: 600, fontSize: '0.88rem',
-                  background: isActive ? 'var(--color-primary-glow)' : 'transparent',
-                  color: isActive ? 'var(--color-primary)' : 'var(--text-secondary)',
-                  borderLeft: isActive ? '3px solid var(--color-primary)' : '3px solid transparent',
-                  transition: 'all 0.2s ease',
-                }}>
-                <Icon size={16} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* ── Content Pane ────────────────────────────────────────────────── */}
-        <div>
+      {/* ── Full-Width Content Pane ────────────────────────────────────────── */}
+      <div>
 
           {/* ════════════════════════════════════════════════════════════════
               TAB 1: PERSONAL INFO
           ════════════════════════════════════════════════════════════════ */}
           {activeTab === 'personal' && (
-            <div className="glass-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                <h3 className="form-section-title" style={{ margin: 0, border: 'none', paddingBottom: 0 }}>
-                  <FaUser size={20} /> Personal Information
-                </h3>
-                {!editMode ? (
-                  <button onClick={() => setEditMode(true)} className="btn btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <FaEdit size={14} /> Edit Profile
-                  </button>
-                ) : (
-                  <button onClick={() => setEditMode(false)} className="btn btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#ef4444' }}>
-                    <FaTimes size={14} /> Cancel
-                  </button>
-                )}
-              </div>
-
+            <div className="pro-panel">
               {!editMode ? (
-                /* ── View Mode ──────────────────────────────────────────── */
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0' }}>
-                  {[
-                    { label: 'Full Name', value: form.name, icon: FaUser },
-                    { label: 'Email Address', value: user?.email, icon: FaEnvelope, note: 'Cannot be changed — primary account identifier' },
-                    { label: 'Phone Number', value: form.phone, icon: FaPhone },
-                    { label: 'Street Address', value: form.address || '—', icon: FaMapMarkerAlt },
-                    { label: 'City', value: form.city || '—', icon: FaMapMarkerAlt },
-                    { label: 'State', value: form.state || '—', icon: FaMapMarkerAlt },
-                    { label: 'Pincode', value: form.pincode || '—', icon: FaHashtag },
-                    { label: 'Bio', value: form.bio || '—', icon: FaInfoCircle },
-                  ].map((field, i) => {
-                    const Icon = field.icon;
-                    return (
-                      <div key={i} style={{
-                        display: 'flex', alignItems: 'flex-start', padding: '0.85rem 0',
-                        borderBottom: i < 7 ? '1px solid var(--border-light)' : 'none'
-                      }}>
-                        <div style={{ width: 180, display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600, flexShrink: 0 }}>
-                          <Icon size={14} /> {field.label}
-                        </div>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ color: 'var(--text-primary)', fontSize: '0.92rem', fontWeight: 500 }}>{field.value}</div>
-                          {field.note && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>{field.note}</div>}
+                /* ── Clean Sectioned Key-Value Layout (Zero Inner Gray Boxes) ── */
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+                  {/* Section 1: Identity & Contact */}
+                  <div>
+                    <div style={{ paddingBottom: '0.75rem', marginBottom: '1.15rem', borderBottom: '1px solid #f4f4f5' }}>
+                      <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                        Identity &amp; Contact
+                      </h3>
+                      <p style={{ margin: '0.18rem 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        Verified EasyRoute account identifiers used for bookings, payouts, and support tickets.
+                      </p>
+                    </div>
+
+                    <div className="profile-kv-grid">
+                      <div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Platform User ID</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
+                          {form.userCode || user?.userCode || 'Assigning…'}
                         </div>
                       </div>
-                    );
-                  })}
-                  <div style={{ marginTop: '1.25rem' }}>
-                    <button onClick={() => setEditMode(true)} className="btn btn-primary">
-                      <FaEdit size={16} /> Edit Profile
-                    </button>
+                      <div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Full Name</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>{form.name || '—'}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Email Address</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>{user?.email || '—'}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Phone Number</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{form.phone || '—'}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 2: Address & Bio */}
+                  <div style={{ paddingTop: '1.25rem', borderTop: '1px solid #f4f4f5' }}>
+                    <div style={{ paddingBottom: '0.75rem', marginBottom: '1.15rem', borderBottom: '1px solid #f4f4f5', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          Address &amp; Overview
+                        </h3>
+                        <p style={{ margin: '0.18rem 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                          Primary operating location and short profile note.
+                        </p>
+                      </div>
+                      {completeness < 100 && (
+                        <button
+                          type="button"
+                          onClick={() => setEditMode(true)}
+                          style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                        >
+                          Add missing details →
+                        </button>
+                      )}
+                    </div>
+
+                    <div style={{ marginBottom: '1.25rem' }}>
+                      <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Street Address</div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 500, color: form.address ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                        {form.address || 'Not provided'}
+                      </div>
+                    </div>
+
+                    <div className="profile-kv-grid-3" style={{ marginBottom: '1.25rem' }}>
+                      <div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>City</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 500, color: form.city ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                          {form.city || 'Not provided'}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>State</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 500, color: form.state ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                          {form.state || 'Not provided'}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Pincode</div>
+                        <div style={{ fontSize: '0.92rem', fontWeight: 500, fontFamily: 'monospace', color: form.pincode ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                          {form.pincode || '—'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Bio / Notes</div>
+                      <div style={{ fontSize: '0.9rem', fontWeight: 400, color: form.bio ? 'var(--text-secondary)' : 'var(--text-muted)', lineHeight: 1.55 }}>
+                        {form.bio || 'No bio added yet.'}
+                      </div>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -551,12 +639,12 @@ const Profile = () => {
                         }}>
                           {(photoPreview || form.profilePhotoUrl)
                             ? <img src={photoPreview || form.profilePhotoUrl} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                            : <span style={{ fontSize: '1.2rem' }}>👤</span>
+                            : <FaUser size={18} style={{ color: '#fff' }} />
                           }
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           {photoUploading
-                            ? <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-primary)', fontWeight: 600 }}>⏳ Uploading…</p>
+                            ? <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-primary)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}><FaSpinner size={12} style={{ animation: 'spin 1s linear infinite' }} /> Uploading…</p>
                             : <>
                                 <p style={{ margin: 0, fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                                   {(photoPreview || form.profilePhotoUrl) ? 'Click to change photo' : 'Click to upload photo'}
@@ -565,7 +653,7 @@ const Profile = () => {
                               </>
                           }
                         </div>
-                        <span style={{ fontSize: '1.2rem' }}>📷</span>
+                        <FaCamera size={16} style={{ color: 'var(--text-muted)' }} />
                       </div>
                     </div>
                   </div>
@@ -590,13 +678,16 @@ const Profile = () => {
               TAB 2: PROFESSIONAL DETAILS (ROLE-AWARE)
           ════════════════════════════════════════════════════════════════ */}
           {activeTab === 'professional' && (
-            <div className="glass-card">
-              <h3 className="form-section-title" style={{ marginBottom: '1.5rem' }}>
-                <FaBriefcase size={20} /> Professional Details
-                <span style={{ fontSize: '0.78rem', marginLeft: 'auto', background: 'var(--color-primary-glow)', color: 'var(--color-primary)', padding: '0.2rem 0.7rem', borderRadius: 50, fontWeight: 700 }}>
-                  {cfg.icon} {cfg.label} Profile
+            <div className="pro-panel">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '1rem', marginBottom: '1.25rem', borderBottom: '1px solid var(--border-light)' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>Professional Details</h3>
+                  <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>Business, operating corridor, and payout configuration.</p>
+                </div>
+                <span style={{ fontSize: '0.75rem', background: 'var(--color-primary-glow)', color: 'var(--color-primary)', border: '1px solid var(--border-focus)', padding: '0.2rem 0.65rem', borderRadius: 6, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <RoleIcon size={11} /> {cfg.label}
                 </span>
-              </h3>
+              </div>
 
               <form onSubmit={handleSaveProfile}>
 
@@ -633,7 +724,7 @@ const Profile = () => {
                     </div>
 
                     <div className="form-group">
-                      <label className="form-label">Emergency Contact (Name & FaPhone)</label>
+                      <label className="form-label">Emergency Contact (Name &amp; Phone)</label>
                       <input className="form-input" value={form.emergencyContacts} onChange={e => setForm(p => ({ ...p, emergencyContacts: e.target.value }))} placeholder="e.g. Priya Kumar — 9876543210" />
                     </div>
                   </>
@@ -648,7 +739,7 @@ const Profile = () => {
                     </div>
 
                     <div className="form-group">
-                      <label className="form-label">Emergency Contact (Name & FaPhone)</label>
+                      <label className="form-label">Emergency Contact (Name &amp; Phone)</label>
                       <input className="form-input" value={form.emergencyContacts} onChange={e => setForm(p => ({ ...p, emergencyContacts: e.target.value }))} placeholder="e.g. Ramesh — 9123456789" />
                     </div>
                   </>
@@ -690,24 +781,24 @@ const Profile = () => {
               {/* My Rate Card Widget */}
               {myRateCard && (
                 <div style={{ marginTop: '2rem', borderTop: '1px solid var(--border-light)', paddingTop: '1.5rem' }}>
-                  <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <FaAward size={18} style={{ color: 'var(--color-primary)' }} /> My Active Rate Card
+                  <h4 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <FaAward size={17} style={{ color: 'var(--color-primary)' }} /> My Active Rate Card
                   </h4>
-                  <div className="glass-card" style={{ background: 'var(--color-primary-glow)', border: '1px solid var(--border-light)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem' }}>
+                  <div className="pro-panel" style={{ background: 'var(--color-primary-glow)', border: '1px solid var(--border-light)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem', padding: '1.15rem 1.25rem' }}>
                     <div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Base Fare</div>
-                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>₹{myRateCard.baseFare}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Base Fare</div>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>₹{myRateCard.baseFare ?? 0}</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Commission</div>
-                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>{myRateCard.commissionPercentage}%</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Commission</div>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>{myRateCard.commissionPercentage ?? 0}%</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Fixed Fee</div>
-                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>₹{myRateCard.fixedFee}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Fixed Fee</div>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>₹{myRateCard.fixedFee ?? 0}</div>
                     </div>
                   </div>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.75rem' }}>
+                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.65rem' }}>
                     * This is your currently active rate card configuration. It determines your payouts for every completed shipment.
                   </p>
                 </div>
@@ -722,9 +813,9 @@ const Profile = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
 
               {/* Change Password Card */}
-              <div className="glass-card">
-                <h3 className="form-section-title" style={{ marginBottom: '1.5rem' }}>
-                  <FaLock size={20} /> Change Password
+              <div className="pro-panel">
+                <h3 style={{ margin: '0 0 1.25rem', fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', paddingBottom: '0.85rem', borderBottom: '1px solid var(--border-light)' }}>
+                  Change Password
                 </h3>
 
                 <form onSubmit={handleChangePassword}>
@@ -795,13 +886,13 @@ const Profile = () => {
               </div>
 
               {/* Security Info Card */}
-              <div className="glass-card">
-                <h3 className="form-section-title" style={{ marginBottom: '1.25rem' }}>
-                  <FaShieldAlt size={20} /> Account Security
+              <div className="pro-panel">
+                <h3 style={{ margin: '0 0 1rem', fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', paddingBottom: '0.85rem', borderBottom: '1px solid var(--border-light)' }}>
+                  Account Security
                 </h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                   {[
-                    { label: 'Email Verification', value: user?.emailVerified ? 'Verified ✓' : 'Not Verified', ok: user?.emailVerified },
+                    { label: 'Email Verification', value: user?.emailVerified ? 'Verified' : 'Not Verified', ok: user?.emailVerified },
                     { label: 'Account Status', value: user?.isActive !== false ? 'Active & In Good Standing' : 'Suspended', ok: user?.isActive !== false },
                     { label: 'Auth Method', value: 'Email / Password (JWT)', ok: true },
                     { label: 'Two-Factor Auth', value: 'Not Enabled  (Coming in Phase 3)', ok: false },
@@ -834,40 +925,40 @@ const Profile = () => {
               TAB 4: ACTIVITY STATISTICS
           ════════════════════════════════════════════════════════════════ */}
           {activeTab === 'stats' && (
-            <div className="glass-card">
-              <h3 className="form-section-title" style={{ marginBottom: '1.5rem' }}>
-                <FaChartBar size={20} /> Statistics Overview
+            <div className="pro-panel">
+              <h3 style={{ margin: '0 0 1.25rem', fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', paddingBottom: '0.85rem', borderBottom: '1px solid var(--border-light)' }}>
+                Statistics Overview
               </h3>
 
               {/* Stats cards */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
                 {role === 'ROLE_CUSTOMER' && [
-                  { icon: '📦', label: 'Total Shipments', value: '—', note: 'All bookings' },
-                  { icon: '✅', label: 'Delivered', value: '—', note: 'Successfully delivered' },
-                  { icon: '❌', label: 'Cancelled', value: '—', note: 'Cancelled orders' },
-                  { icon: '💰', label: 'Amount Spent', value: '₹ —', note: 'Platform lifetime' },
-                ].map((s, i) => <StatCard key={i} {...s} color={cfg.color} />)}
+                  { icon: FaBox, label: 'Total Shipments', value: '—', note: 'All bookings' },
+                  { icon: FaCheckCircle, label: 'Delivered', value: '—', note: 'Successfully delivered' },
+                  { icon: FaTimes, label: 'Cancelled', value: '—', note: 'Cancelled orders' },
+                  { icon: FaMoneyBillWave, label: 'Amount Spent', value: '₹ —', note: 'Platform lifetime' },
+                ].map((s, i) => <StatCard key={i} {...s} color="var(--color-primary)" />)}
 
                 {role === 'ROLE_DRIVER' && [
-                  { icon: '🚛', label: 'Deliveries Made', value: '—', note: 'Completed runs' },
-                  { icon: '⭐', label: 'Average Rating', value: '—', note: 'Customer ratings' },
-                  { icon: '💵', label: 'Total Earnings', value: '₹ —', note: 'Wallet credits' },
-                  { icon: '🔄', label: 'Active Shipments', value: '—', note: 'In transit now' },
-                ].map((s, i) => <StatCard key={i} {...s} color={cfg.color} />)}
+                  { icon: FaTruck, label: 'Deliveries Made', value: '—', note: 'Completed runs' },
+                  { icon: FaStar, label: 'Average Rating', value: '—', note: 'Customer ratings' },
+                  { icon: FaMoneyBillWave, label: 'Total Earnings', value: '₹ —', note: 'Wallet credits' },
+                  { icon: FaSyncAlt, label: 'Active Shipments', value: '—', note: 'In transit now' },
+                ].map((s, i) => <StatCard key={i} {...s} color="var(--color-primary)" />)}
 
                 {role === 'ROLE_PICKUP' && [
-                  { icon: '📦', label: 'Pickups Done', value: '—', note: 'Confirmed collections' },
-                  { icon: '🤝', label: 'Handovers', value: '—', note: 'Goods handed to driver' },
-                  { icon: '💵', label: 'Total Earned', value: '₹ —', note: 'Wallet credits' },
-                  { icon: '🔄', label: 'Current Job', value: 'None', note: 'Active pickup' },
-                ].map((s, i) => <StatCard key={i} {...s} color={cfg.color} />)}
+                  { icon: FaBox, label: 'Pickups Done', value: '—', note: 'Confirmed collections' },
+                  { icon: FaHandshake, label: 'Handovers', value: '—', note: 'Goods handed to driver' },
+                  { icon: FaMoneyBillWave, label: 'Total Earned', value: '₹ —', note: 'Wallet credits' },
+                  { icon: FaSyncAlt, label: 'Current Job', value: 'None', note: 'Active pickup' },
+                ].map((s, i) => <StatCard key={i} {...s} color="var(--color-primary)" />)}
 
                 {role === 'ROLE_ADMIN' && [
-                  { icon: '⚡', label: 'Audit Actions', value: '—', note: 'Total logged actions' },
-                  { icon: '✅', label: 'Trucks Verified', value: '—', note: 'Approved this month' },
-                  { icon: '🚦', label: 'Shipments Assigned', value: '—', note: 'Total assignments' },
-                  { icon: '🏢', label: 'Platform Revenue', value: '₹ —', note: 'All-time fees' },
-                ].map((s, i) => <StatCard key={i} {...s} color={cfg.color} />)}
+                  { icon: FaBolt, label: 'Audit Actions', value: '—', note: 'Total logged actions' },
+                  { icon: FaCheckCircle, label: 'Trucks Verified', value: '—', note: 'Approved this month' },
+                  { icon: FaTrafficLight, label: 'Shipments Assigned', value: '—', note: 'Total assignments' },
+                  { icon: FaBuilding, label: 'Platform Revenue', value: '₹ —', note: 'All-time fees' },
+                ].map((s, i) => <StatCard key={i} {...s} color="var(--color-primary)" />)}
               </div>
 
               <div style={{ background: 'rgba(0,0,0,0.03)', borderRadius: 'var(--radius-md)', padding: '1.25rem', border: '1px dashed var(--border-light)', textAlign: 'center' }}>
@@ -883,14 +974,14 @@ const Profile = () => {
               TAB 5: HELP & FAQ
           ════════════════════════════════════════════════════════════════ */}
           {activeTab === 'help' && (
-            <div className="glass-card">
-              <h3 className="form-section-title" style={{ marginBottom: '1rem' }}>
-                <FaBookOpen size={20} /> Help Centre & FAQ
+            <div className="pro-panel">
+              <h3 style={{ margin: '0 0 1rem', fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', paddingBottom: '0.85rem', borderBottom: '1px solid var(--border-light)' }}>
+                Help Centre &amp; FAQ
               </h3>
 
               <input
                 className="form-input"
-                placeholder="🔍 Search FAQ guides..."
+                placeholder="Search FAQ guides..."
                 value={faqSearch}
                 onChange={e => setFaqSearch(e.target.value)}
                 style={{ marginBottom: '1.25rem' }}
@@ -906,14 +997,14 @@ const Profile = () => {
                   {filteredFaqs.map((faq, i) => (
                     <div key={i} onClick={() => setOpenFaq(openFaq === i ? null : i)}
                       style={{
-                        border: '1px solid var(--border-light)', borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--border-light)', borderRadius: '8px',
                         overflow: 'hidden', cursor: 'pointer',
-                        borderLeft: openFaq === i ? `3px solid ${cfg.color}` : '3px solid transparent',
+                        borderLeft: openFaq === i ? '3px solid var(--color-primary)' : '3px solid transparent',
                         transition: 'all 0.2s ease'
                       }}>
                       <div style={{ padding: '0.9rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 600, fontSize: '0.92rem' }}>
                         <span>{faq.question}</span>
-                        {openFaq === i ? <FaChevronUp size={16} style={{ color: cfg.color }} /> : <FaChevronDown size={16} style={{ color: 'var(--text-muted)' }} />}
+                        {openFaq === i ? <FaChevronUp size={16} style={{ color: 'var(--color-primary)' }} /> : <FaChevronDown size={16} style={{ color: 'var(--text-muted)' }} />}
                       </div>
                       {openFaq === i && (
                         <div style={{ padding: '0 1rem 0.9rem', fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.6, borderTop: '1px solid var(--border-light)' }}>
@@ -925,25 +1016,32 @@ const Profile = () => {
                 </div>
               )}
 
-              <div style={{ marginTop: '1.5rem', padding: '1rem', background: `${cfg.bg}`, borderRadius: 'var(--radius-md)', border: `1px solid ${cfg.color}30` }}>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.5rem', fontWeight: 600 }}>
-                  Still need help?
-                </p>
-                <button className="btn btn-primary btn-sm" onClick={() => setActiveTab('contact')} style={{ background: cfg.color }}>
-                  <FaEnvelope size={14} /> Contact Admin Team
-                </button>
-              </div>
+              {role !== 'ROLE_ADMIN' && (
+                <div style={{ marginTop: '1.5rem', padding: '1rem', background: 'var(--color-primary-glow)', borderRadius: '8px', border: '1px solid var(--border-focus)' }}>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.5rem', fontWeight: 600 }}>
+                    Still need help?
+                  </p>
+                  <button className="btn btn-primary btn-sm" onClick={() => setActiveTab('contact')}>
+                    <FaEnvelope size={14} /> Contact Admin Team
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
           {/* ════════════════════════════════════════════════════════════════
               TAB 6: CONTACT ADMIN
           ════════════════════════════════════════════════════════════════ */}
-          {activeTab === 'contact' && (
-            <div className="glass-card">
-              <h3 className="form-section-title" style={{ marginBottom: '1.25rem' }}>
-                <FaShieldVirus size={20} /> Contact Platform Support
-              </h3>
+          {activeTab === 'contact' && role !== 'ROLE_ADMIN' && (
+            <div className="pro-panel">
+              <div style={{ marginBottom: '1.25rem', paddingBottom: '0.85rem', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>Contact Platform Support</h3>
+                {(form.userCode || user?.userCode) && (
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.75rem', padding: '0.2rem 0.65rem', borderRadius: 6, background: '#f4f4f5', border: '1px solid var(--border-light)', color: 'var(--text-primary)', fontWeight: 700 }}>
+                    User ID: {form.userCode || user?.userCode}
+                  </span>
+                )}
+              </div>
 
               {contactTicket ? (
                 <div style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', padding: '1.5rem', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
@@ -994,7 +1092,7 @@ const Profile = () => {
                     ].map(({ icon: Icon, label, value, sub }, i) => (
                       <div key={i} style={{ background: 'rgba(0,0,0,0.03)', padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem', fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
-                          <Icon size={14} style={{ color: cfg.color }} /> {label}
+                          <Icon size={14} style={{ color: 'var(--color-primary)' }} /> {label}
                         </div>
                         <div style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', fontWeight: 500 }}>{value}</div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{sub}</div>
@@ -1007,14 +1105,13 @@ const Profile = () => {
           )}
 
         </div>
-      </div>
     </div>
   );
 };
 
 // ─── Stat Card Helper Component ─────────────────────────────────────────────
 
-const StatCard = ({ icon, label, value, note, color }) => (
+const StatCard = ({ icon: Icon, label, value, note, color }) => (
   <div style={{
     background: 'var(--bg-card)', border: '1px solid var(--border-light)',
     borderRadius: 'var(--radius-md)', padding: '1.25rem', textAlign: 'center',
@@ -1023,7 +1120,9 @@ const StatCard = ({ icon, label, value, note, color }) => (
     onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.borderColor = color + '40'; }}
     onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.borderColor = 'var(--border-light)'; }}
   >
-    <div style={{ fontSize: '2rem', marginBottom: '0.35rem' }}>{icon}</div>
+    <div style={{ marginBottom: '0.5rem', color: color || 'var(--color-primary)', display: 'flex', justifyContent: 'center' }}>
+      {Icon && <Icon size={24} />}
+    </div>
     <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.1 }}>{value}</div>
     <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', marginTop: '0.3rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
     <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>{note}</div>

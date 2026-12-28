@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { FaCommentDots, FaPaperPlane, FaTimes, FaRobot } from 'react-icons/fa';
 import api from '../api';
 
 const AIChatWidget = () => {
@@ -135,7 +136,7 @@ const AIChatWidget = () => {
       width: '60px',
       height: '60px',
       borderRadius: '50%',
-      backgroundColor: 'var(--color-primary, #2563eb)',
+      backgroundColor: 'var(--color-primary, #ea580c)',
       color: 'white',
       border: 'none',
       boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
@@ -161,7 +162,7 @@ const AIChatWidget = () => {
       border: '1px solid #e5e7eb'
     },
     header: {
-      backgroundColor: 'var(--color-primary, #2563eb)',
+      backgroundColor: 'var(--color-primary, #ea580c)',
       color: 'white',
       padding: '16px',
       fontWeight: 'bold',
@@ -213,7 +214,7 @@ const AIChatWidget = () => {
       fontSize: '14px'
     },
     sendBtn: {
-      backgroundColor: 'var(--color-primary, #2563eb)',
+      backgroundColor: 'var(--color-primary, #ea580c)',
       color: 'white',
       border: 'none',
       borderRadius: '50%',
@@ -253,20 +254,21 @@ const AIChatWidget = () => {
           style={{ display: 'flex', alignItems: 'center' }}
         >
           <div 
-            style={styles.tooltip} 
+            style={{ ...styles.tooltip, display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }} 
             onClick={handleToggle}
             onMouseOver={(e) => !dragStart.current.isDragging && (e.currentTarget.style.transform = 'scale(1.02)')}
             onMouseOut={(e) => !dragStart.current.isDragging && (e.currentTarget.style.transform = 'scale(1)')}
           >
-            👋 Hi! May I help you?
+            <FaRobot size={15} style={{ color: 'var(--color-primary)' }} />
+            <span>Hi! May I help you?</span>
           </div>
           <button 
-            style={styles.button} 
+            style={{ ...styles.button, display: 'flex', alignItems: 'center', justifyContent: 'center' }} 
             onClick={handleToggle}
             onMouseOver={(e) => !dragStart.current.isDragging && (e.currentTarget.style.transform = 'scale(1.05)')}
             onMouseOut={(e) => !dragStart.current.isDragging && (e.currentTarget.style.transform = 'scale(1)')}
           >
-            💬
+            <FaCommentDots size={22} />
           </button>
         </div>
       ) : (
@@ -280,7 +282,8 @@ const AIChatWidget = () => {
             <button 
               style={styles.closeBtn} 
               onClick={(e) => { e.stopPropagation(); setIsOpen(false); }}
-            >✕</button>
+              aria-label="Close chat"
+            ><FaTimes size={14} /></button>
           </div>
           
           <div style={styles.messageContainer}>
@@ -306,8 +309,8 @@ const AIChatWidget = () => {
               onChange={(e) => setInput(e.target.value)}
               disabled={isLoading}
             />
-            <button style={styles.sendBtn} type="submit" disabled={isLoading || !input.trim()}>
-              ➤
+            <button style={{ ...styles.sendBtn, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} type="submit" disabled={isLoading || !input.trim()} aria-label="Send message">
+              <FaPaperPlane size={14} />
             </button>
           </form>
         </div>

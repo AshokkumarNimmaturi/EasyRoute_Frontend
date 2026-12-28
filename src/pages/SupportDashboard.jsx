@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useContext } from 'react';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
-import { FaHeadset, FaPlus, FaSpinner } from 'react-icons/fa';
+import { FaHeadset, FaPlus, FaSpinner, FaTimes, FaCheck, FaShieldAlt } from 'react-icons/fa';
 
 const SupportDashboard = () => {
   const { user } = useContext(AuthContext);
 
   const [toast, setToast] = useState(null);
   const [tickets, setTickets] = useState([]);
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [loadingTicketDetail, setLoadingTicketDetail] = useState(false);
   const [ticketSubject, setTicketSubject] = useState('');
   const [ticketDesc, setTicketDesc] = useState('');
   const [ticketCategory, setTicketCategory] = useState('OTHER');
@@ -36,6 +38,21 @@ const SupportDashboard = () => {
   useEffect(() => {
     fetchMyTickets();
   }, []);
+
+  const handleViewFullTicket = async (ticket) => {
+    setSelectedTicket(ticket);
+    setLoadingTicketDetail(true);
+    try {
+      const res = await api.get(`/tickets/${ticket.id}`);
+      if (res.data?.data) {
+        setSelectedTicket(res.data.data);
+      }
+    } catch {
+      // Keep fallback data from list
+    } finally {
+      setLoadingTicketDetail(false);
+    }
+  };
 
   const handleRaiseTicket = async (e) => {
     e.preventDefault();
@@ -78,7 +95,7 @@ const SupportDashboard = () => {
       {toast && (
         <div className="toast-container">
           <div className={`toast toast-${toast.type}`}>
-            <span style={{ fontSize: '1.1rem' }}>{toast.type === 'success' ? '✓' : '✗'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center' }}>{toast.type === 'success' ? <FaCheck size={14} /> : <FaTimes size={14} />}</span>
             <span>{toast.message}</span>
           </div>
         </div>
@@ -87,12 +104,29 @@ const SupportDashboard = () => {
       {/* Dashboard header */}
       <div className="dashboard-header" style={{ marginBottom: '2rem' }}>
         <div>
-          <h1 className="dashboard-title">
-            Help & Support <span style={{ fontSize: '1.5rem' }}>🎧</span>
+          <h1 className="dashboard-title" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <span>Help &amp; Support</span>
+            <FaHeadset size={24} style={{ color: 'var(--color-primary)' }} />
           </h1>
           <p className="dashboard-subtitle">
             Need assistance, {user?.name.split(' ')[0] || 'there'}? Raise a ticket and our admins will help you.
           </p>
+          {user?.userCode && (
+            <div style={{
+              display: 'inline-block',
+              marginTop: '0.4rem',
+              padding: '0.25rem 0.75rem',
+              borderRadius: 50,
+              fontFamily: 'monospace',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              background: 'rgba(99,102,241,0.12)',
+              color: '#4f46e5',
+              border: '1px solid rgba(99,102,241,0.25)'
+            }}>
+              Your Platform User ID: {user.userCode}
+            </div>
+          )}
         </div>
       </div>
 
@@ -126,10 +160,10 @@ const SupportDashboard = () => {
                 value={ticketCategory}
                 onChange={(e) => setTicketCategory(e.target.value)}
               >
-                <option value="PAYMENT">💳 Payment / Earnings</option>
-                <option value="SHIPMENT">📦 Shipment / Job Issue</option>
-                <option value="VEHICLE">🚛 Vehicle / Registration</option>
-                <option value="OTHER">❓ Other</option>
+                <option value="PAYMENT">Payment / Earnings</option>
+                <option value="SHIPMENT">Shipment / Job Issue</option>
+                <option value="VEHICLE">Vehicle / Registration</option>
+                <option value="OTHER">Other</option>
               </select>
             </div>
             <div className="form-group" style={{ marginTop: '1rem' }}>
@@ -192,20 +226,22 @@ const SupportDashboard = () => {
                   CLOSED: '#6b7280',
                 }[ticket.status] || '#6b7280';
                 const statusLabel = {
-                  OPEN: '🟦 Open',
-                  IN_PROGRESS: '🟡 In Progress',
-                  RESOLVED: '✅ Resolved',
-                  CLOSED: '⬛ Closed',
+                  OPEN: 'Open',
+                  IN_PROGRESS: 'In Progress',
+                  RESOLVED: 'Resolved',
+                  CLOSED: 'Closed',
                 }[ticket.status] || ticket.status;
                 return (
                   <div
                     key={ticket.id}
+                    onClick={() => handleViewFullTicket(ticket)}
                     style={{
                       border: '1px solid var(--border-light)',
                       borderLeft: `4px solid ${statusColor}`,
                       borderRadius: 'var(--radius-md)',
                       padding: '1.25rem',
                       background: 'var(--bg-dark)',
+                      cursor: 'pointer',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
@@ -219,7 +255,7 @@ const SupportDashboard = () => {
                             marginBottom: '0.2rem',
                           }}
                         >
-                          #{ticket.id?.substring(0, 8)} · {ticket.category}
+                          #{ticket.id?.substring(0, 8)} · {ticket.category} {ticket.raisedByUserCode ? `· User: ${ticket.raisedByUserCode}` : ''}
                         </span>
                         <strong style={{ fontSize: '1rem', color: 'var(--text-primary)' }}>{ticket.subject}</strong>
                       </div>
@@ -256,9 +292,13 @@ const SupportDashboard = () => {
                             fontWeight: 700,
                             color: '#10b981',
                             marginBottom: '0.3rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
                           }}
                         >
-                          🛡 Admin Reply:
+                          <FaShieldAlt size={13} />
+                          <span>Admin Reply:</span>
                         </p>
                         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6 }}>
                           {ticket.adminReply}
@@ -266,7 +306,7 @@ const SupportDashboard = () => {
                       </div>
                     )}
                     <p style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '0.6rem', marginBottom: 0 }}>
-                      Raised on: {new Date(ticket.createdAt).toLocaleString('en-IN')}
+                      Raised on: {new Date(ticket.createdAt).toLocaleString('en-IN')} · <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>Click to view full ticket</span>
                     </p>
                   </div>
                 );
@@ -275,6 +315,54 @@ const SupportDashboard = () => {
           )}
         </div>
       </div>
+
+      {/* Full Ticket Detail Modal */}
+      {selectedTicket && (
+        <div className="modal-overlay" onClick={(e) => { if (e.target.className === 'modal-overlay') setSelectedTicket(null); }}>
+          <div className="modal-content" style={{ maxWidth: '640px' }}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>{selectedTicket.subject}</h3>
+                <span style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                  Ticket #{selectedTicket.id}
+                </span>
+              </div>
+              <button className="icon-btn" onClick={() => setSelectedTicket(null)}><FaTimes /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {loadingTicketDetail && (
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Refreshing ticket details…</div>
+              )}
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                {selectedTicket.raisedByUserCode && (
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.78rem', fontWeight: 700, padding: '0.25rem 0.7rem', borderRadius: 50, background: 'rgba(99,102,241,0.12)', color: '#4f46e5' }}>
+                    User ID: {selectedTicket.raisedByUserCode}
+                  </span>
+                )}
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, padding: '0.25rem 0.7rem', borderRadius: 50, background: 'rgba(59,130,246,0.12)', color: '#3b82f6' }}>
+                  {selectedTicket.status}
+                </span>
+                <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                  Category: {selectedTicket.category}
+                </span>
+              </div>
+              <div style={{ padding: '0.9rem', borderRadius: 'var(--radius-sm)', background: 'rgba(0,0,0,0.05)', lineHeight: 1.6, fontSize: '0.9rem', whiteSpace: 'pre-wrap' }}>
+                {selectedTicket.description}
+              </div>
+              {selectedTicket.adminReply && (
+                <div style={{ padding: '0.9rem', borderRadius: 'var(--radius-sm)', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#10b981', marginBottom: '0.35rem' }}>Admin Reply</div>
+                  <div style={{ fontSize: '0.9rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{selectedTicket.adminReply}</div>
+                </div>
+              )}
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                Raised on: {new Date(selectedTicket.createdAt).toLocaleString('en-IN')}
+                {selectedTicket.updatedAt ? ` · Updated: ${new Date(selectedTicket.updatedAt).toLocaleString('en-IN')}` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -2,9 +2,8 @@ import React, { useState, useEffect, useContext } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
-import { FaUser, FaUsers, FaEye, FaQuestionCircle, FaClock, FaPhone, FaEdit, FaArrowRight, FaSpinner, FaCalendarAlt, FaLayerGroup, FaChartLine, FaSearch, FaShieldVirus, FaBox, FaCheck, FaInfoCircle, FaExclamationCircle, FaTruck, FaTimes, FaShieldAlt, FaCheckCircle, FaEnvelope, FaDollarSign, FaBan, FaUnlock, FaCodeBranch, FaSyncAlt, FaExternalLinkAlt, FaHeadset, FaReply } from 'react-icons/fa';
+import { FaUser, FaUsers, FaEye, FaQuestionCircle, FaClock, FaPhone, FaEdit, FaArrowRight, FaSpinner, FaCalendarAlt, FaLayerGroup, FaChartLine, FaSearch, FaShieldVirus, FaBox, FaCheck, FaInfoCircle, FaExclamationCircle, FaExclamationTriangle, FaTruck, FaTimes, FaShieldAlt, FaCheckCircle, FaEnvelope, FaDollarSign, FaRupeeSign, FaWallet, FaBan, FaUnlock, FaCodeBranch, FaSyncAlt, FaExternalLinkAlt, FaHeadset, FaReply, FaLightbulb, FaCalculator } from 'react-icons/fa';
 import Profile from './Profile';
-import axios from 'axios';
 const AdminDashboard = () => {
   const { user } = useContext(AuthContext);
   // Navigation Tabs: 'metrics' | 'profile' | 'users' | 'trucks' | 'fleet' | 'pairings' | 'track' | 'logs'
@@ -40,12 +39,21 @@ const AdminDashboard = () => {
   const [auditLogs, setAuditLogs] = useState([]);
   const [allShipments, setAllShipments] = useState([]);
   const [globalRates, setGlobalRates] = useState([]);
+  const [shippingRateCards, setShippingRateCards] = useState([]);
+  const [couriers, setCouriers] = useState([]);
+  const [editingShippingCard, setEditingShippingCard] = useState(null);
+  const [simForm, setSimForm] = useState({ pickupPincode: '400001', deliveryPincode: '110001', actualWeight: '5', length: '', breadth: '', height: '', paymentMode: 'PREPAID', codAmount: '' });
+  const [simResult, setSimResult] = useState(null);
+  const [simLoading, setSimLoading] = useState(false);
   const [supportTickets, setSupportTickets] = useState([]);
 
-  // Support Ticket reply state
+  // Support Ticket reply & detail modal state
   const [ticketReplyMap, setTicketReplyMap] = useState({});
   const [ticketStatusMap, setTicketStatusMap] = useState({});
   const [ticketReplyLoading, setTicketReplyLoading] = useState({});
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [loadingTicketDetail, setLoadingTicketDetail] = useState(false);
 
   // FaSearch/Filters
   const [userSearch, setUserSearch] = useState('');
@@ -86,6 +94,7 @@ const AdminDashboard = () => {
 
   // Notification Config States
   const [notificationConfig, setNotificationConfig] = useState(null);
+  const [notificationError, setNotificationError] = useState('');
   const [notificationSaving, setNotificationSaving] = useState(false);
 
   // Force Notify State
@@ -102,64 +111,72 @@ const AdminDashboard = () => {
 
   const fetchDashboardData = async () => {
     setLoading(true);
+    setNotificationError('');
     try {
-      // 1. Fetch Summary Metrics
-      const summaryRes = await api.get('/admin/dashboard');
-      setSummary(summaryRes.data.data);
+      const results = await Promise.allSettled([
+        api.get('/admin/dashboard'),
+        api.get('/admin/users'),
+        api.get('/admin/trucks/pending'),
+        api.get('/admin/trucks/all'),
+        api.get('/shipments?status=PENDING'),
+        api.get('/admin/audit-logs'),
+        api.get('/shipments'),
+        api.get('/rates/global'),
+        api.get('/rates/shipping-cards'),
+        api.get('/rates/couriers'),
+        api.get('/tickets/admin/all'),
+        api.get('/admin/versions'),
+        api.get('/metadata/ui-config/VERSION_CONTROL_INFO'),
+        api.get('/notifications/config'),
+      ]);
 
-      // 2. Fetch FaUsers
-      const usersRes = await api.get('/admin/users');
-      setUsers(usersRes.data.data || []);
+      const [
+        summaryResult,
+        usersResult,
+        pendingTrucksResult,
+        trucksResult,
+        pendingShipmentsResult,
+        logsResult,
+        allShipmentsResult,
+        globalRatesResult,
+        shippingRatesResult,
+        couriersResult,
+        ticketsResult,
+        versionsResult,
+        vcInfoResult,
+        notifResult,
+      ] = results;
 
-      // 3. Fetch Pending Trucks
-      const pendingTrucksRes = await api.get('/admin/trucks/pending');
-      setPendingTrucks(pendingTrucksRes.data.data || []);
+      if (summaryResult.status === 'fulfilled') setSummary(summaryResult.value.data?.data || null);
+      if (usersResult.status === 'fulfilled') setUsers(usersResult.value.data?.data || []);
+      if (pendingTrucksResult.status === 'fulfilled') setPendingTrucks(pendingTrucksResult.value.data?.data || []);
+      if (trucksResult.status === 'fulfilled') setTrucks(trucksResult.value.data?.data || []);
+      if (pendingShipmentsResult.status === 'fulfilled') setPendingShipments(pendingShipmentsResult.value.data?.data || []);
+      if (logsResult.status === 'fulfilled') setAuditLogs(logsResult.value.data?.data || []);
+      if (allShipmentsResult.status === 'fulfilled') setAllShipments(allShipmentsResult.value.data?.data || []);
+      if (globalRatesResult.status === 'fulfilled') setGlobalRates(globalRatesResult.value.data || []);
+      if (shippingRatesResult.status === 'fulfilled') setShippingRateCards(shippingRatesResult.value.data?.data || []);
+      if (couriersResult.status === 'fulfilled') setCouriers(couriersResult.value.data?.data || []);
+      if (ticketsResult.status === 'fulfilled') setSupportTickets(ticketsResult.value.data?.data || []);
+      if (versionsResult.status === 'fulfilled') setAppVersions(versionsResult.value.data || []);
 
-      // 4. Fetch All Trucks
-      const trucksRes = await api.get('/admin/trucks/all');
-      setTrucks(trucksRes.data.data || []);
-
-      // 5. Fetch Pending Shipments
-      const shipmentsRes = await api.get('/shipments?status=PENDING');
-      setPendingShipments(shipmentsRes.data.data || []);
-
-      // 6. Fetch Audit Logs
-      const logsRes = await api.get('/admin/audit-logs');
-      setAuditLogs(logsRes.data.data || []);
-
-      // 7. Fetch All Shipments
-      const allShipmentsRes = await api.get('/shipments');
-      setAllShipments(allShipmentsRes.data.data || []);
-      
-      // 8. Fetch Global Rates
-      const ratesRes = await api.get('/rates/global');
-      setGlobalRates(ratesRes.data || []);
-
-      // 9. Fetch Support Tickets
-      const ticketsRes = await api.get('/tickets/admin/all');
-      setSupportTickets(ticketsRes.data.data || []);
-      
-      // 10. Fetch App Versions
-      const versionsRes = await api.get('/admin/versions');
-      setAppVersions(versionsRes.data || []);
-      
-      // 11. Fetch Version Control UI Metadata
-      try {
-        const vcInfoRes = await axios.get(`${import.meta.env.VITE_API_V2_URL}/metadata/ui-config/VERSION_CONTROL_INFO`);
-        const parsedVcInfo = typeof vcInfoRes.data === 'string' ? JSON.parse(vcInfoRes.data) : vcInfoRes.data;
-        setVersionControlInfo(parsedVcInfo);
-      } catch (vcErr) {
-        console.warn("Could not fetch version control info", vcErr);
+      if (vcInfoResult.status === 'fulfilled') {
+        const rawVc = vcInfoResult.value.data;
+        setVersionControlInfo(typeof rawVc === 'string' ? JSON.parse(rawVc) : rawVc);
       }
 
-      // 12. Fetch Notification Service Config
-      try {
-        const notifRes = await api.get('/notifications/config');
-        setNotificationConfig(notifRes.data);
-      } catch (notifErr) {
-        console.warn("Could not fetch notification config", notifErr);
+      if (notifResult.status === 'fulfilled') {
+        setNotificationConfig(notifResult.value.data);
+      } else {
+        setNotificationError(notifResult.reason?.message || 'Notification Service is unreachable right now.');
       }
 
+      const criticalFailures = [summaryResult, globalRatesResult, shippingRatesResult].filter(r => r.status === 'rejected');
+      if (criticalFailures.length > 0) {
+        const err = criticalFailures[0].reason;
+        const msg = err?.response?.data?.message || err?.message || 'Some endpoints failed to load';
+        showToast('error', `Partial data load warning: ${msg}`);
+      }
     } catch (err) {
       console.error(err);
       const msg = err.response?.data?.message || err.message || 'Unknown error';
@@ -245,13 +262,83 @@ const AdminDashboard = () => {
   const handleUpdateRate = async (rateId, payload) => {
     setActionLoading(true);
     try {
-      await api.put(`/rates/${rateId}`, payload);
-      showToast('success', 'Rate card updated successfully');
-      fetchDashboardData();
+      const res = await api.put(`/rates/${rateId}`, {
+        id: rateId,
+        targetRole: payload.targetRole,
+        name: payload.name,
+        baseFare: payload.baseFare === '' ? 0 : Number(payload.baseFare),
+        commissionPercentage: payload.commissionPercentage === '' ? 0 : Number(payload.commissionPercentage),
+        fixedFee: payload.fixedFee === '' ? 0 : Number(payload.fixedFee),
+        active: payload.active ?? true,
+      });
+      if (res.data) {
+        setGlobalRates(prev => prev.map(r => r.id === rateId ? res.data : r));
+      }
+      showToast('success', 'Role rate card saved to database');
+      await fetchDashboardData();
     } catch (err) {
       showToast('error', err.response?.data?.message || err.message || 'Failed to update rate card');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleSaveShippingRateCard = async (e) => {
+    e.preventDefault();
+    if (!editingShippingCard) return;
+    setActionLoading(true);
+    try {
+      const payload = {
+        courierId: editingShippingCard.courierId,
+        zoneType: editingShippingCard.zoneType,
+        weightFrom: Number(editingShippingCard.weightFrom || 0),
+        weightTo: Number(editingShippingCard.weightTo || 0),
+        basePrice: Number(editingShippingCard.basePrice || 0),
+        additionalWeightPrice: Number(editingShippingCard.additionalWeightPrice || 0),
+        codFixedFee: Number(editingShippingCard.codFixedFee || 0),
+        codPercentage: Number(editingShippingCard.codPercentage || 0),
+        fuelPercentage: Number(editingShippingCard.fuelPercentage || 0),
+        gstPercentage: Number(editingShippingCard.gstPercentage ?? 18),
+        remoteAreaCharge: Number(editingShippingCard.remoteAreaCharge || 0),
+        rtoPercentage: Number(editingShippingCard.rtoPercentage || 0),
+        active: editingShippingCard.active ?? true,
+      };
+      if (editingShippingCard.id) {
+        await api.put(`/rates/shipping-cards/${editingShippingCard.id}`, payload);
+        showToast('success', 'Shipping rate card updated in database');
+      } else {
+        await api.post('/rates/shipping-cards', payload);
+        showToast('success', 'New shipping rate card created in database');
+      }
+      setEditingShippingCard(null);
+      await fetchDashboardData();
+    } catch (err) {
+      showToast('error', err.response?.data?.message || err.message || 'Failed to save shipping rate card');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRunSimulator = async (e) => {
+    e.preventDefault();
+    setSimLoading(true);
+    setSimResult(null);
+    try {
+      const res = await api.post('/pricing/calculate', {
+        pickupPincode: simForm.pickupPincode,
+        deliveryPincode: simForm.deliveryPincode,
+        actualWeight: Number(simForm.actualWeight || 1),
+        length: Number(simForm.length || 0),
+        breadth: Number(simForm.breadth || 0),
+        height: Number(simForm.height || 0),
+        paymentMode: simForm.paymentMode,
+        codAmount: simForm.paymentMode === 'COD' ? Number(simForm.codAmount || 0) : 0,
+      });
+      setSimResult(res.data?.data || null);
+    } catch (err) {
+      showToast('error', err.response?.data?.message || err.message || 'Simulator calculation failed');
+    } finally {
+      setSimLoading(false);
     }
   };
 
@@ -372,11 +459,38 @@ const AdminDashboard = () => {
 
   // Filter users based on input
   const filteredUsers = users.filter(u => {
-    const matchesSearch = u.name.toLowerCase().includes(userSearch.toLowerCase()) || 
-                          u.email.toLowerCase().includes(userSearch.toLowerCase());
+    const q = userSearch.toLowerCase();
+    const matchesSearch = u.name.toLowerCase().includes(q) || 
+                          u.email.toLowerCase().includes(q) ||
+                          (u.userCode || '').toLowerCase().includes(q);
     const matchesRole = userRoleFilter ? u.role === userRoleFilter : true;
     return matchesSearch && matchesRole;
   });
+
+  const filteredSupportTickets = supportTickets.filter(t => {
+    const q = ticketSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (t.raisedByUserCode || '').toLowerCase().includes(q)
+      || (t.raisedByName || '').toLowerCase().includes(q)
+      || (t.raisedByEmail || '').toLowerCase().includes(q)
+      || (t.subject || '').toLowerCase().includes(q)
+      || (t.id || '').toLowerCase().includes(q);
+  });
+
+  const handleOpenFullTicket = async (ticket) => {
+    setSelectedTicket(ticket);
+    setLoadingTicketDetail(true);
+    try {
+      const res = await api.get(`/tickets/${ticket.id}`);
+      if (res.data?.data) {
+        setSelectedTicket(res.data.data);
+      }
+    } catch {
+      // Fall back to already loaded ticket data
+    } finally {
+      setLoadingTicketDetail(false);
+    }
+  };
 
   // Filter verified, available trucks for pairing
   const availableTrucks = trucks.filter(t => (t.verified ?? t.isVerified) && (t.available ?? t.isAvailable));
@@ -400,11 +514,13 @@ const AdminDashboard = () => {
 
   // Filter shipments tracker
   const filteredShipments = allShipments.filter(ship => {
-    const matchesSearch = ship.id.toLowerCase().includes(shipmentSearch.toLowerCase()) || 
-                          ship.pickupCity.toLowerCase().includes(shipmentSearch.toLowerCase()) || 
-                          ship.dropCity.toLowerCase().includes(shipmentSearch.toLowerCase()) || 
-                          (ship.customerName && ship.customerName.toLowerCase().includes(shipmentSearch.toLowerCase())) ||
-                          (ship.customerPhone && ship.customerPhone.toLowerCase().includes(shipmentSearch.toLowerCase()));
+    const q = shipmentSearch.toLowerCase();
+    const matchesSearch = (ship.id || '').toLowerCase().includes(q) || 
+                          (ship.trackingNumber || '').toLowerCase().includes(q) ||
+                          (ship.pickupCity || '').toLowerCase().includes(q) || 
+                          (ship.dropCity || '').toLowerCase().includes(q) || 
+                          (ship.customerName && ship.customerName.toLowerCase().includes(q)) ||
+                          (ship.customerPhone && ship.customerPhone.toLowerCase().includes(q));
     
     const matchesStatus = shipmentStatusFilter ? ship.status === shipmentStatusFilter : true;
     
@@ -412,13 +528,13 @@ const AdminDashboard = () => {
   });
 
   return (
-    <div style={{ display: 'flex', minHeight: 'calc(100vh - 70px)', background: 'var(--bg-dark)' }}>
+    <div className="admin-theme" style={{ display: 'flex', minHeight: 'calc(100vh - 70px)', background: '#fafafa' }}>
       {/* Toast */}
       {toast && (
         <div className="toast-container">
           <div className={`toast toast-${toast.type}`}>
-            <span style={{ fontSize: '1.2rem' }}>
-              {toast.type === 'success' ? '✓' : '✗'}
+            <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+              {toast.type === 'success' ? <FaCheck size={14} /> : <FaTimes size={14} />}
             </span>
             <span>{toast.message}</span>
           </div>
@@ -427,210 +543,342 @@ const AdminDashboard = () => {
 
       {/* Main Content Area */}
       <div className="dashboard-main-content">
-        {/* Header */}
-        <div className="dashboard-header">
+        {/* Compact Executive Header */}
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '1rem',
+          paddingBottom: '1.25rem',
+          marginBottom: '1.5rem',
+          borderBottom: '1px solid #e4e4e7'
+        }}>
           <div>
-            <h1 className="dashboard-title">Platform Operations Board</h1>
-            <p className="dashboard-subtitle">Suspend profiles, verify haulage documents, and consolidated route assignments</p>
+            <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#18181b', margin: 0, letterSpacing: '-0.02em' }}>
+              Operations Dashboard
+            </h1>
+            <p style={{ fontSize: '0.84rem', color: '#71717a', margin: '0.2rem 0 0' }}>
+              Financial totals, dispatch pipeline, fleet compliance, and active support queue.
+            </p>
           </div>
-          <div style={{ display: 'flex', gap: '0.75rem' }}>
-            <button className="btn btn-primary" onClick={() => setOpenForceNotifyModal(true)}>
-              <FaEnvelope size={16} />
-              <span>Send Global Message</span>
-            </button>
-            <button className="btn btn-secondary" onClick={fetchDashboardData} disabled={loading}>
-              <FaSyncAlt size={16} className={loading ? 'pulse-icon' : ''} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={fetchDashboardData}
+              disabled={loading}
+              style={{ padding: '0.5rem 0.9rem', fontSize: '0.82rem', borderRadius: '8px', borderColor: '#d4d4d8' }}
+            >
+              <FaSyncAlt size={12} className={loading ? 'pulse-icon' : ''} />
               <span>Sync Data</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setOpenForceNotifyModal(true)}
+              style={{ padding: '0.5rem 0.95rem', fontSize: '0.82rem', borderRadius: '8px', boxShadow: 'none' }}
+            >
+              <FaEnvelope size={12} />
+              <span>Send Broadcast</span>
             </button>
           </div>
         </div>
 
       {loading && !summary ? (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '400px', gap: '1rem' }}>
-          <FaSpinner size={40} className="pulse-icon" style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }} />
-          <p style={{ color: 'var(--text-secondary)' }}>Compiling platform aggregates...</p>
+          <FaSpinner size={36} className="pulse-icon" style={{ color: '#ea580c', animation: 'spin 1s linear infinite' }} />
+          <p style={{ color: '#71717a', fontSize: '0.9rem' }}>Loading operations data...</p>
         </div>
       ) : (
         <>
-          {/* TAB 1: METRICS */}
+          {/* TAB 1: OVERVIEW / DASHBOARD */}
           {activeTab === 'metrics' && summary && (
-            <div>
-              {/* Financial Summary */}
-              <div className="stat-grid">
-                <div 
-                  className="stat-card" 
-                  style={{ borderLeft: '4px solid var(--color-secondary)', cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/track')}
-                  title="View Revenue & Deliveries"
-                >
-                  <div className="stat-icon" style={{ background: 'var(--color-secondary-glow)', color: 'var(--color-secondary)' }}>
-                    <FaDollarSign size={20} />
-                  </div>
-                  <div>
-                    <span className="stat-label">Total Revenue</span>
-                    <div className="stat-value">₹{summary.totalRevenue.toFixed(2)}</div>
-                  </div>
-                </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
 
-                <div 
-                  className="stat-card" 
-                  style={{ borderLeft: '4px solid var(--color-primary)', cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/fleet')}
-                  title="View Transporters & Fleet"
-                >
-                  <div className="stat-icon" style={{ background: 'var(--color-primary-glow)', color: 'var(--color-primary)' }}>
-                    <FaDollarSign size={20} />
+              {/* 1. Primary KPI Strip (Calm 4-Column Financial & Throughput Grid) */}
+              <div className="ops-kpi-grid">
+                {[
+                  {
+                    label: 'Gross Revenue (incl. GST)',
+                    value: `₹${Number(summary.totalRevenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                    meta: `GST collected: ₹${Number(summary.totalGst || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                    to: '/admin/track',
+                  },
+                  {
+                    label: 'Partner Payouts',
+                    value: `₹${Number(summary.totalPayouts || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                    meta: `Driver ₹${Number(summary.driverPayouts || 0).toFixed(0)} · Pickup ₹${Number(summary.pickupPayouts || 0).toFixed(0)}`,
+                    to: '/admin/fleet',
+                  },
+                  {
+                    label: 'Net Platform Margin',
+                    value: `₹${Number(summary.platformProfit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                    meta: 'Excl. GST platform take',
+                    to: '/admin/rates',
+                  },
+                  {
+                    label: 'Total Shipments',
+                    value: Number(summary.totalShipments || 0).toLocaleString('en-IN'),
+                    meta: `${summary.activeShipments || 0} active · ${summary.completedShipments || 0} delivered`,
+                    to: '/admin/track',
+                  },
+                ].map((kpi) => (
+                  <div
+                    key={kpi.label}
+                    onClick={() => navigate(kpi.to)}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #e4e4e7',
+                      borderRadius: '10px',
+                      padding: '1.15rem 1.25rem',
+                      cursor: 'pointer',
+                      boxShadow: '0 1px 2px rgba(24, 24, 27, 0.03)',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.72rem', fontWeight: 600, color: '#71717a', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.45rem' }}>
+                      {kpi.label}
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 700, color: kpi.valueColor || '#18181b', fontVariantNumeric: 'tabular-nums', lineHeight: 1.15 }}>
+                      {kpi.value}
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: '#71717a', marginTop: '0.4rem' }}>
+                      {kpi.meta}
+                    </div>
                   </div>
-                  <div>
-                    <span className="stat-label">Driver Payouts</span>
-                    <div className="stat-value">₹{summary.totalPayouts.toFixed(2)}</div>
-                  </div>
-                </div>
-
-                <div 
-                  className="stat-card" 
-                  style={{ borderLeft: '4px solid var(--color-accent)', cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/rates')}
-                  title="Manage Rate Cards"
-                >
-                  <div className="stat-icon" style={{ background: 'rgba(255, 120, 0, 0.15)', color: 'var(--color-accent)' }}>
-                    <FaDollarSign size={20} />
-                  </div>
-                  <div>
-                    <span className="stat-label">Platform Profit</span>
-                    <div className="stat-value">₹{summary.platformProfit.toFixed(2)}</div>
-                  </div>
-                </div>
+                ))}
               </div>
 
-              {/* Operations Stats */}
-              <h4 style={{ margin: '2rem 0 1rem 0', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '0.88rem' }}>
-                Delivery Log Metrics
-              </h4>
-              <div className="stat-grid">
-                <div 
-                  className="stat-card"
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/track')}
-                  title="View All Shipments"
-                >
-                  <div className="stat-icon" style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--text-primary)' }}>
-                    <FaBox size={20} />
-                  </div>
-                  <div>
-                    <span className="stat-label">Total Bookings</span>
-                    <div className="stat-value">{summary.totalShipments}</div>
-                  </div>
-                </div>
-
-                <div 
-                  className="stat-card"
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/pairings')}
-                  title="Consolidate & Assign Cargo"
-                >
-                  <div className="stat-icon" style={{ background: 'var(--color-primary-glow)', color: 'var(--color-primary)' }}>
-                    <FaLayerGroup size={20} />
-                  </div>
-                  <div>
-                    <span className="stat-label">Unassigned cargo</span>
-                    <div className="stat-value">{summary.pendingShipments}</div>
-                  </div>
-                </div>
-
-                <div 
-                  className="stat-card"
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/track')}
-                  title="View In-Transit Deliveries"
-                >
-                  <div className="stat-icon" style={{ background: 'rgba(0, 230, 180, 0.1)', color: '#00e6b4' }}>
-                    <FaChartLine size={20} />
-                  </div>
-                  <div>
-                    <span className="stat-label">Active Transits</span>
-                    <div className="stat-value">{summary.activeShipments}</div>
-                  </div>
-                </div>
-
-                <div 
-                  className="stat-card"
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/track')}
-                  title="View Delivered Shipments"
-                >
-                  <div className="stat-icon" style={{ background: 'rgba(0, 230, 100, 0.1)', color: '#00e664' }}>
-                    <FaCheck size={20} />
-                  </div>
-                  <div>
-                    <span className="stat-label">Completed</span>
-                    <div className="stat-value">{summary.completedShipments}</div>
-                  </div>
-                </div>
+              {/* 2. Compact Action Triage Strip */}
+              <div className="ops-triage-strip">
+                {[
+                  { label: 'Pending Fleet KYC', count: summary.pendingTrucks || 0, cta: 'Review', to: '/admin/trucks', alert: (summary.pendingTrucks || 0) > 0 },
+                  { label: 'Unassigned Shipments', count: summary.pendingShipments || 0, cta: 'Assign', to: '/admin/pairings', alert: (summary.pendingShipments || 0) > 0 },
+                  {
+                    label: 'Open Support Tickets',
+                    count: supportTickets.filter(t => t.status === 'OPEN' || t.status === 'IN_PROGRESS').length,
+                    cta: 'Resolve',
+                    to: '/admin/support',
+                    alert: supportTickets.some(t => t.status === 'OPEN' || t.status === 'IN_PROGRESS'),
+                  },
+                  { label: 'Active Rate Slabs', count: shippingRateCards.length, cta: 'Configure', to: '/admin/rates', alert: false },
+                ].map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    className="ops-triage-cell"
+                    onClick={() => navigate(item.to)}
+                  >
+                    <div>
+                      <div style={{ fontSize: '0.75rem', color: '#71717a', fontWeight: 500 }}>{item.label}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.2rem' }}>
+                        <span style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: '50%',
+                          background: item.alert ? '#eab308' : '#d4d4d8',
+                        }} />
+                        <span style={{ fontSize: '1.15rem', fontWeight: 700, color: '#18181b', fontVariantNumeric: 'tabular-nums' }}>
+                          {item.count}
+                        </span>
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 600, color: '#52525b' }}>{item.cta} →</span>
+                  </button>
+                ))}
               </div>
 
-              {/* Users & Haulage Stats */}
-              <h4 style={{ margin: '2rem 0 1rem 0', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '0.88rem' }}>
-                Registration Metrics
-              </h4>
-              <div className="stat-grid">
-                <div 
-                  className="stat-card"
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/users')}
-                  title="Manage Platform Accounts"
-                >
-                  <div className="stat-icon" style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--text-primary)' }}>
-                    <FaUsers size={20} />
+              {/* 3. Structured Ledger & Fleet/Queue Panels */}
+              <div className="ops-split-grid">
+                {/* Left: Recent Shipments Table */}
+                <div style={{ background: '#ffffff', border: '1px solid #e4e4e7', borderRadius: '10px', overflow: 'hidden' }}>
+                  <div style={{
+                    padding: '0.95rem 1.25rem',
+                    borderBottom: '1px solid #e4e4e7',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#18181b' }}>Recent Shipments</h3>
+                      <div style={{ fontSize: '0.75rem', color: '#71717a' }}>Latest bookings across all corridors</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/admin/track')}
+                      style={{ background: 'none', border: 'none', color: '#ca8a04', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      View all →
+                    </button>
                   </div>
-                  <div>
-                    <span className="stat-label">Platform Accounts</span>
-                    <div className="stat-value">{summary.totalUsers}</div>
-                  </div>
+
+                  {allShipments.length === 0 ? (
+                    <div style={{ padding: '2.5rem 1.25rem', textAlign: 'center', color: '#71717a', fontSize: '0.85rem' }}>
+                      No shipment bookings recorded yet.
+                    </div>
+                  ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem' }}>
+                        <thead>
+                          <tr style={{ background: '#fafafa', borderBottom: '1px solid #e4e4e7', textAlign: 'left' }}>
+                            <th style={{ padding: '0.65rem 1.25rem', fontSize: '0.7rem', fontWeight: 600, color: '#71717a', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Corridor</th>
+                            <th style={{ padding: '0.65rem 0.75rem', fontSize: '0.7rem', fontWeight: 600, color: '#71717a', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Customer</th>
+                            <th style={{ padding: '0.65rem 0.75rem', fontSize: '0.7rem', fontWeight: 600, color: '#71717a', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>Billed</th>
+                            <th style={{ padding: '0.65rem 1.25rem', fontSize: '0.7rem', fontWeight: 600, color: '#71717a', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {allShipments.slice(0, 6).map((s) => {
+                            const isComplete = s.status === 'DELIVERED';
+                            const isPending = s.status === 'PENDING' || s.status === 'ASSIGNED';
+                            return (
+                              <tr
+                                key={s.id}
+                                onClick={() => navigate('/admin/track')}
+                                style={{ borderBottom: '1px solid #f4f4f5', cursor: 'pointer' }}
+                              >
+                                <td style={{ padding: '0.75rem 1.25rem', fontWeight: 600, color: '#18181b' }}>
+                                  {s.pickupCity} → {s.dropCity}
+                                </td>
+                                <td style={{ padding: '0.75rem 0.75rem', color: '#52525b' }}>
+                                  {s.customerName || 'Customer'}
+                                </td>
+                                <td style={{ padding: '0.75rem 0.75rem', color: '#18181b', fontWeight: 600, fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>
+                                  ₹{Number(s.estimatedCost || 0).toFixed(2)}
+                                </td>
+                                <td style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>
+                                  <span style={{
+                                    display: 'inline-block',
+                                    padding: '0.18rem 0.55rem',
+                                    borderRadius: '4px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 600,
+                                    background: isComplete ? '#ca8a04' : isPending ? '#fef9c3' : '#f4f4f5',
+                                    color: isComplete ? '#ffffff' : isPending ? '#854d0e' : '#3f3f46',
+                                    border: isComplete ? '1px solid #ca8a04' : isPending ? '1px solid #fde047' : '1px solid #e4e4e7',
+                                  }}>
+                                    {s.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
 
-                <div 
-                  className="stat-card"
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/fleet')}
-                  title="View All Transporters & Fleet"
-                >
-                  <div className="stat-icon" style={{ background: 'var(--color-secondary-glow)', color: 'var(--color-secondary)' }}>
-                    <FaUsers size={20} />
+                {/* Right Column: Network Ledger + Support Queue */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                  {/* Network & Fleet Summary Table */}
+                  <div style={{ background: '#ffffff', border: '1px solid #e4e4e7', borderRadius: '10px', overflow: 'hidden' }}>
+                    <div style={{
+                      padding: '0.95rem 1.25rem',
+                      borderBottom: '1px solid #e4e4e7',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center'
+                    }}>
+                      <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#18181b' }}>Accounts &amp; Fleet</h3>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/admin/users')}
+                        style={{ background: 'none', border: 'none', color: '#ca8a04', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Directory →
+                      </button>
+                    </div>
+                    <div>
+                      {[
+                        { label: 'Registered Accounts', val: summary.totalUsers || 0, to: '/admin/users' },
+                        { label: 'Transporters & Drivers', val: summary.totalDrivers || 0, to: '/admin/fleet' },
+                        { label: 'Verified Active Vehicles', val: summary.activeTrucks || 0, to: '/admin/fleet' },
+                        { label: 'Pending KYC Vehicles', val: summary.pendingTrucks || 0, to: '/admin/trucks' },
+                        { label: 'Active Transit Orders', val: summary.activeShipments || 0, to: '/admin/track' },
+                      ].map((row, idx, arr) => (
+                        <div
+                          key={row.label}
+                          onClick={() => navigate(row.to)}
+                          style={{
+                            padding: '0.7rem 1.25rem',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            fontSize: '0.83rem',
+                            borderBottom: idx < arr.length - 1 ? '1px solid #f4f4f5' : 'none',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <span style={{ color: '#52525b' }}>{row.label}</span>
+                          <span style={{ fontWeight: 700, color: '#18181b', fontVariantNumeric: 'tabular-nums' }}>{row.val}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div>
-                    <span className="stat-label">Transporters</span>
-                    <div className="stat-value">{summary.totalDrivers}</div>
-                  </div>
-                </div>
 
-                <div 
-                  className="stat-card"
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/trucks')}
-                  title="Review Pending Truck Approvals"
-                >
-                  <div className="stat-icon" style={{ background: 'rgba(255, 170, 0, 0.1)', color: '#ffa31a' }}>
-                    <FaTruck size={20} />
-                  </div>
-                  <div>
-                    <span className="stat-label">Awaiting approvals</span>
-                    <div className="stat-value">{summary.pendingTrucks}</div>
-                  </div>
-                </div>
-
-                <div 
-                  className="stat-card"
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
-                  onClick={() => navigate('/admin/fleet')}
-                  title="View Verified Active Fleet"
-                >
-                  <div className="stat-icon" style={{ background: 'rgba(0, 230, 100, 0.1)', color: '#00e664' }}>
-                    <FaTruck size={20} />
-                  </div>
-                  <div>
-                    <span className="stat-label">Active Haulers</span>
-                    <div className="stat-value">{summary.activeTrucks}</div>
+                  {/* Support Queue */}
+                  <div style={{ background: '#ffffff', border: '1px solid #e4e4e7', borderRadius: '10px', overflow: 'hidden' }}>
+                    <div style={{
+                      padding: '0.95rem 1.25rem',
+                      borderBottom: '1px solid #e4e4e7',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center'
+                    }}>
+                      <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#18181b' }}>Support Queue</h3>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/admin/support')}
+                        style={{ background: 'none', border: 'none', color: '#ca8a04', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        All tickets →
+                      </button>
+                    </div>
+                    {supportTickets.length === 0 ? (
+                      <div style={{ padding: '1.5rem 1.25rem', textAlign: 'center', color: '#71717a', fontSize: '0.83rem' }}>
+                        No open support tickets.
+                      </div>
+                    ) : (
+                      <div>
+                        {supportTickets.slice(0, 4).map((t, idx, arr) => (
+                          <div
+                            key={t.id}
+                            onClick={() => navigate('/admin/support')}
+                            style={{
+                              padding: '0.72rem 1.25rem',
+                              borderBottom: idx < arr.length - 1 ? '1px solid #f4f4f5' : 'none',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '0.75rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: '0.83rem', fontWeight: 600, color: '#18181b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {t.subject}
+                              </div>
+                              <div style={{ fontSize: '0.73rem', color: '#71717a' }}>
+                                {t.raisedByUserCode || t.raisedByName || 'User'} · {t.category}
+                              </div>
+                            </div>
+                            <span style={{
+                              fontSize: '0.72rem',
+                              fontWeight: 600,
+                              padding: '0.16rem 0.5rem',
+                              borderRadius: '4px',
+                              background: t.status === 'RESOLVED' ? '#ca8a04' : '#fef9c3',
+                              color: t.status === 'RESOLVED' ? '#ffffff' : '#854d0e',
+                              border: t.status === 'RESOLVED' ? '1px solid #ca8a04' : '1px solid #fde047',
+                              whiteSpace: 'nowrap'
+                            }}>
+                              {t.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -652,7 +900,7 @@ const AdminDashboard = () => {
                   <FaSearch size={18} style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--text-muted)' }} />
                   <input
                     type="text"
-                    placeholder="Search by name or email..."
+                    placeholder="Search by Platform ID, name, or email..."
                     className="form-input"
                     style={{ paddingLeft: '2.5rem' }}
                     value={userSearch}
@@ -677,6 +925,7 @@ const AdminDashboard = () => {
                 <table className="data-table">
                   <thead>
                     <tr>
+                      <th>Platform ID</th>
                       <th>Account Name</th>
                       <th>Email ID</th>
                       <th>Phone</th>
@@ -688,6 +937,9 @@ const AdminDashboard = () => {
                   <tbody>
                     {filteredUsers.map(u => (
                       <tr key={u.id}>
+                        <td style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.82rem', color: 'var(--color-primary)' }}>
+                          {u.userCode || '—'}
+                        </td>
                         <td style={{ fontWeight: 600 }}>{u.name}</td>
                         <td>{u.email}</td>
                         <td>{u.phone}</td>
@@ -1049,6 +1301,7 @@ const AdminDashboard = () => {
                   <option value="MEDIUM">Medium Cargo</option>
                   <option value="LARGE">Large Lorry</option>
                   <option value="HEAVY">Heavy Multi-Axle</option>
+                  <option value="TWO_WHEELER">Two Wheeler</option>
                 </select>
                 <select
                   className="form-select"
@@ -1274,19 +1527,32 @@ const AdminDashboard = () => {
           {/* TAB: SUPPORT TICKETS */}
           {activeTab === 'support' && (
             <div className="glass-card">
-              <h3 className="form-section-title">
-                <FaHeadset size={20} />
-                <span>Support Tickets ({supportTickets.length} total &middot; {supportTickets.filter(t => t.status === 'OPEN').length} open)</span>
-              </h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
+                <h3 className="form-section-title" style={{ margin: 0, border: 'none', paddingBottom: 0 }}>
+                  <FaHeadset size={20} />
+                  <span>Support Tickets ({supportTickets.length} total &middot; {supportTickets.filter(t => t.status === 'OPEN').length} open)</span>
+                </h3>
+                <div style={{ position: 'relative', minWidth: '260px', flex: '0 1 320px' }}>
+                  <FaSearch size={15} style={{ position: 'absolute', left: '12px', top: '13px', color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ paddingLeft: '2.3rem' }}
+                    placeholder="Filter by User ID (ER-U...), name, email..."
+                    value={ticketSearch}
+                    onChange={(e) => setTicketSearch(e.target.value)}
+                  />
+                </div>
+              </div>
 
-              {supportTickets.length === 0 ? (
+              {filteredSupportTickets.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                   <FaHeadset size={48} style={{ opacity: 0.3, marginBottom: '1rem' }} />
-                  <p>No support tickets yet.</p>
+                  <p>{supportTickets.length === 0 ? 'No support tickets yet.' : 'No support tickets match your search.'}</p>
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                  {supportTickets.map(ticket => {
+                  {filteredSupportTickets.map(ticket => {
                     const statusColor = {
                       OPEN: '#3b82f6',
                       IN_PROGRESS: '#f59e0b',
@@ -1330,9 +1596,36 @@ const AdminDashboard = () => {
                           </div>
                         </div>
 
-                        {/* User info */}
-                        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
-                          <strong style={{ color: 'var(--text-primary)' }}>{ticket.raisedByName}</strong> &middot; {ticket.raisedByEmail}
+                        {/* User info — click User ID to view full ticket */}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenFullTicket(ticket)}
+                              title="Click to view full support ticket"
+                              style={{
+                                fontFamily: 'monospace',
+                                fontWeight: 800,
+                                fontSize: '0.78rem',
+                                padding: '0.22rem 0.65rem',
+                                borderRadius: '6px',
+                                background: 'rgba(99,102,241,0.14)',
+                                color: '#4f46e5',
+                                border: '1px solid rgba(99,102,241,0.35)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              User ID: {ticket.raisedByUserCode || ticket.raisedById?.substring(0, 8) || 'N/A'}
+                            </button>
+                            <strong style={{ color: 'var(--text-primary)' }}>{ticket.raisedByName}</strong> &middot; {ticket.raisedByEmail}
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleOpenFullTicket(ticket)}
+                          >
+                            View Full Ticket
+                          </button>
                         </div>
 
                         {/* Description */}
@@ -1361,10 +1654,10 @@ const AdminDashboard = () => {
                               value={replyStatus}
                               onChange={(e) => setTicketStatusMap(prev => ({ ...prev, [ticket.id]: e.target.value }))}
                             >
-                              <option value="OPEN">🟦 Open</option>
-                              <option value="IN_PROGRESS">🟡 In Progress</option>
-                              <option value="RESOLVED">✅ Resolved</option>
-                              <option value="CLOSED">⬛ Closed</option>
+                              <option value="OPEN">Open</option>
+                              <option value="IN_PROGRESS">In Progress</option>
+                              <option value="RESOLVED">Resolved</option>
+                              <option value="CLOSED">Closed</option>
                             </select>
                             <button
                               className="btn btn-primary btn-sm"
@@ -1401,65 +1694,278 @@ const AdminDashboard = () => {
 
           {/* TAB 6: RATE MANAGEMENT */}
           {activeTab === 'rates' && (
-            <div className="glass-card">
-              <h3 className="form-section-title">
-                <FaDollarSign size={20} />
-                <span>Global Rate & Revenue Split Management</span>
-              </h3>
-              
-              <div className="grid-2" style={{ gap: '1.5rem' }}>
-                {globalRates.map(rate => (
-                  <div key={rate.id} className="glass-card" style={{ background: 'rgba(0,0,0,0.15)' }}>
-                    <h4 style={{ color: 'var(--color-primary)', marginBottom: '1rem', borderBottom: '1px solid var(--border-light)', paddingBottom: '0.5rem' }}>
-                      {rate.name} ({rate.targetRole})
-                    </h4>
-                    
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                      <div className="form-group">
-                        <label className="form-label">Base Fare (₹)</label>
-                        <input type="number" className="form-input" 
-                          value={rate.baseFare || 0} 
-                          onChange={(e) => {
-                            const newRates = [...globalRates];
-                            const idx = newRates.findIndex(r => r.id === rate.id);
-                            newRates[idx].baseFare = e.target.value;
-                            setGlobalRates(newRates);
-                          }} 
-                        />
-                      </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+              {/* 1. Global Role Revenue Splits */}
+              <div className="glass-card">
+                <h3 className="form-section-title">
+                  <FaDollarSign size={20} />
+                  <span>Global Role Revenue Split Management (Saved in PostgreSQL)</span>
+                </h3>
+                
+                <div className="grid-2" style={{ gap: '1.5rem' }}>
+                  {globalRates.map(rate => (
+                    <div key={rate.id} className="glass-card" style={{ background: 'rgba(0,0,0,0.06)' }}>
+                      <h4 style={{ color: 'var(--color-primary)', marginBottom: '1rem', borderBottom: '1px solid var(--border-light)', paddingBottom: '0.5rem' }}>
+                        {rate.name} ({rate.targetRole})
+                      </h4>
                       
-                      <div className="form-group">
-                        <label className="form-label">Commission Percentage (%)</label>
-                        <input type="number" className="form-input" 
-                          value={rate.commissionPercentage || 0} 
-                          onChange={(e) => {
-                            const newRates = [...globalRates];
-                            const idx = newRates.findIndex(r => r.id === rate.id);
-                            newRates[idx].commissionPercentage = e.target.value;
-                            setGlobalRates(newRates);
-                          }} 
-                        />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                        <div className="form-group">
+                          <label className="form-label">Base Fare (₹)</label>
+                          <input type="number" step="0.01" className="form-input" 
+                            value={rate.baseFare ?? 0} 
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setGlobalRates(prev => prev.map(r => r.id === rate.id ? { ...r, baseFare: val } : r));
+                            }} 
+                          />
+                        </div>
+                        
+                        <div className="form-group">
+                          <label className="form-label">Commission Percentage (%)</label>
+                          <input type="number" step="0.01" className="form-input" 
+                            value={rate.commissionPercentage ?? 0} 
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setGlobalRates(prev => prev.map(r => r.id === rate.id ? { ...r, commissionPercentage: val } : r));
+                            }} 
+                          />
+                        </div>
+                        
+                        <div className="form-group">
+                          <label className="form-label">Fixed Fee (₹)</label>
+                          <input type="number" step="0.01" className="form-input" 
+                            value={rate.fixedFee ?? 0} 
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setGlobalRates(prev => prev.map(r => r.id === rate.id ? { ...r, fixedFee: val } : r));
+                            }} 
+                          />
+                        </div>
+                        
+                        <button className="btn btn-primary" disabled={actionLoading} onClick={() => handleUpdateRate(rate.id, rate)}>
+                          {actionLoading ? 'Saving...' : 'Save Role Rate to DB'}
+                        </button>
                       </div>
-                      
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Courier & Zone Shipping Rate Cards (Ekart / Blue Dart Matrix) */}
+              <div className="glass-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
+                  <h3 className="form-section-title" style={{ margin: 0, border: 'none', paddingBottom: 0 }}>
+                    <FaTruck size={20} />
+                    <span>Courier &amp; Zone Shipping Rate Cards ({shippingRateCards.length})</span>
+                  </h3>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setEditingShippingCard({
+                      id: null,
+                      courierId: couriers[0]?.id || '',
+                      zoneType: 'NATIONAL',
+                      weightFrom: 0,
+                      weightTo: 500,
+                      basePrice: 60,
+                      additionalWeightPrice: 30,
+                      codFixedFee: 40,
+                      codPercentage: 1.5,
+                      fuelPercentage: 10,
+                      gstPercentage: 18,
+                      remoteAreaCharge: 50,
+                      rtoPercentage: 0,
+                      active: true,
+                    })}
+                  >
+                    + Add Shipping Rate Slab
+                  </button>
+                </div>
+
+                {editingShippingCard && (
+                  <form onSubmit={handleSaveShippingRateCard} style={{ padding: '1.25rem', borderRadius: 'var(--radius-md)', background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.25)', marginBottom: '1.25rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                      <strong style={{ color: 'var(--color-primary)' }}>
+                        {editingShippingCard.id ? 'Edit Shipping Rate Card' : 'Create New Shipping Rate Card'}
+                      </strong>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingShippingCard(null)}>Cancel</button>
+                    </div>
+                    <div className="grid-3" style={{ gap: '0.75rem' }}>
                       <div className="form-group">
-                        <label className="form-label">Fixed Fee (₹)</label>
-                        <input type="number" className="form-input" 
-                          value={rate.fixedFee || 0} 
-                          onChange={(e) => {
-                            const newRates = [...globalRates];
-                            const idx = newRates.findIndex(r => r.id === rate.id);
-                            newRates[idx].fixedFee = e.target.value;
-                            setGlobalRates(newRates);
-                          }} 
-                        />
+                        <label className="form-label">Courier</label>
+                        <select className="form-select" required value={editingShippingCard.courierId} onChange={e => setEditingShippingCard(p => ({ ...p, courierId: e.target.value }))}>
+                          <option value="">Select Courier</option>
+                          {couriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
                       </div>
-                      
-                      <button className="btn btn-primary" disabled={actionLoading} onClick={() => handleUpdateRate(rate.id, rate)}>
-                        {actionLoading ? 'Saving...' : 'Update Rate Config'}
+                      <div className="form-group">
+                        <label className="form-label">Zone</label>
+                        <select className="form-select" value={editingShippingCard.zoneType} onChange={e => setEditingShippingCard(p => ({ ...p, zoneType: e.target.value }))}>
+                          <option value="LOCAL">LOCAL</option>
+                          <option value="INTRASTATE">INTRASTATE</option>
+                          <option value="NATIONAL">NATIONAL</option>
+                          <option value="REMOTE">REMOTE</option>
+                        </select>
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Active</label>
+                        <select className="form-select" value={editingShippingCard.active ? 'true' : 'false'} onChange={e => setEditingShippingCard(p => ({ ...p, active: e.target.value === 'true' }))}>
+                          <option value="true">Active</option>
+                          <option value="false">Inactive</option>
+                        </select>
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Weight From (kg)</label>
+                        <input type="number" step="0.01" required className="form-input" value={editingShippingCard.weightFrom} onChange={e => setEditingShippingCard(p => ({ ...p, weightFrom: e.target.value }))} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Weight To (kg)</label>
+                        <input type="number" step="0.01" required className="form-input" value={editingShippingCard.weightTo} onChange={e => setEditingShippingCard(p => ({ ...p, weightTo: e.target.value }))} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Base Price (₹)</label>
+                        <input type="number" step="0.01" required className="form-input" value={editingShippingCard.basePrice} onChange={e => setEditingShippingCard(p => ({ ...p, basePrice: e.target.value }))} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">+Extra Kg Price (₹)</label>
+                        <input type="number" step="0.01" required className="form-input" value={editingShippingCard.additionalWeightPrice} onChange={e => setEditingShippingCard(p => ({ ...p, additionalWeightPrice: e.target.value }))} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Fuel Surcharge (%)</label>
+                        <input type="number" step="0.01" className="form-input" value={editingShippingCard.fuelPercentage} onChange={e => setEditingShippingCard(p => ({ ...p, fuelPercentage: e.target.value }))} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">GST (%)</label>
+                        <input type="number" step="0.01" className="form-input" value={editingShippingCard.gstPercentage} onChange={e => setEditingShippingCard(p => ({ ...p, gstPercentage: e.target.value }))} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">COD Fixed (₹)</label>
+                        <input type="number" step="0.01" className="form-input" value={editingShippingCard.codFixedFee} onChange={e => setEditingShippingCard(p => ({ ...p, codFixedFee: e.target.value }))} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">COD (%)</label>
+                        <input type="number" step="0.01" className="form-input" value={editingShippingCard.codPercentage} onChange={e => setEditingShippingCard(p => ({ ...p, codPercentage: e.target.value }))} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Remote/ODA (₹)</label>
+                        <input type="number" step="0.01" className="form-input" value={editingShippingCard.remoteAreaCharge} onChange={e => setEditingShippingCard(p => ({ ...p, remoteAreaCharge: e.target.value }))} />
+                      </div>
+                    </div>
+                    <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={actionLoading}>
+                        {actionLoading ? 'Saving...' : 'Save Shipping Rate to DB'}
                       </button>
                     </div>
+                  </form>
+                )}
+
+                <div className="table-wrapper">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Courier</th>
+                        <th>Zone</th>
+                        <th>Weight Slab</th>
+                        <th>Base (₹)</th>
+                        <th>+Per Kg (₹)</th>
+                        <th>Fuel %</th>
+                        <th>COD</th>
+                        <th>GST %</th>
+                        <th>Status</th>
+                        <th style={{ textAlign: 'right' }}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shippingRateCards.map(card => (
+                        <tr key={card.id}>
+                          <td style={{ fontWeight: 700 }}>{card.courierName}</td>
+                          <td><span className="badge badge-assigned">{card.zoneType}</span></td>
+                          <td>{card.weightFrom} – {card.weightTo} kg</td>
+                          <td style={{ fontWeight: 700 }}>₹{card.basePrice}</td>
+                          <td>₹{card.additionalWeightPrice}</td>
+                          <td>{card.fuelPercentage ?? 0}%</td>
+                          <td>₹{card.codFixedFee ?? 0} / {card.codPercentage ?? 0}%</td>
+                          <td>{card.gstPercentage ?? 18}%</td>
+                          <td>
+                            <span className={card.active ? 'badge badge-delivered' : 'badge badge-cancelled'}>
+                              {card.active ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingShippingCard({ ...card })}>
+                              Edit
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {shippingRateCards.length === 0 && (
+                        <tr><td colSpan={10} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No shipping rate cards configured yet.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 3. Live Backend Price Simulator */}
+              <div className="glass-card">
+                <h3 className="form-section-title">
+                  <FaCalculator size={18} />
+                  <span>Live Backend Rate Simulator (Test Saved Rates)</span>
+                </h3>
+                <form onSubmit={handleRunSimulator} className="grid-3" style={{ gap: '0.75rem', alignItems: 'end' }}>
+                  <div className="form-group">
+                    <label className="form-label">Pickup Pincode</label>
+                    <input type="text" className="form-input" required value={simForm.pickupPincode} onChange={e => setSimForm(p => ({ ...p, pickupPincode: e.target.value }))} />
                   </div>
-                ))}
+                  <div className="form-group">
+                    <label className="form-label">Delivery Pincode</label>
+                    <input type="text" className="form-input" required value={simForm.deliveryPincode} onChange={e => setSimForm(p => ({ ...p, deliveryPincode: e.target.value }))} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Actual Weight (kg)</label>
+                    <input type="number" step="0.1" className="form-input" required value={simForm.actualWeight} onChange={e => setSimForm(p => ({ ...p, actualWeight: e.target.value }))} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Payment Mode</label>
+                    <select className="form-select" value={simForm.paymentMode} onChange={e => setSimForm(p => ({ ...p, paymentMode: e.target.value }))}>
+                      <option value="PREPAID">PREPAID</option>
+                      <option value="COD">COD</option>
+                    </select>
+                  </div>
+                  {simForm.paymentMode === 'COD' && (
+                    <div className="form-group">
+                      <label className="form-label">COD Amount (₹)</label>
+                      <input type="number" className="form-input" value={simForm.codAmount} onChange={e => setSimForm(p => ({ ...p, codAmount: e.target.value }))} />
+                    </div>
+                  )}
+                  <button type="submit" className="btn btn-primary" disabled={simLoading}>
+                    {simLoading ? 'Calculating...' : 'Simulate Quote'}
+                  </button>
+                </form>
+                {simResult && (
+                  <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                      Zone: <strong>{simResult.zone}</strong> &middot; Chargeable Wt: <strong>{simResult.chargeableWeight} kg</strong>
+                    </div>
+                    <div className="grid-2" style={{ gap: '0.75rem' }}>
+                      {(simResult.courierOptions || []).map((opt, i) => (
+                        <div key={i} style={{ padding: '0.85rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-light)', background: 'rgba(0,0,0,0.04)', fontSize: '0.85rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, marginBottom: '0.3rem' }}>
+                            <span>{opt.courierName}</span>
+                            <span style={{ color: 'var(--color-primary)' }}>₹{opt.total}</span>
+                          </div>
+                          <div style={{ color: 'var(--text-muted)' }}>
+                            Freight ₹{opt.freight} &middot; Fuel ₹{opt.fuelCharge} &middot; COD ₹{opt.codCharge} &middot; GST ₹{opt.gstCharge}
+                          </div>
+                          <div style={{ color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                            Driver ₹{opt.driverPayout} &middot; Pickup ₹{opt.pickupPayout} &middot; Admin Margin ₹{opt.adminMargin}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1488,7 +1994,7 @@ const AdminDashboard = () => {
                 Cancel
               </button>
               <button 
-                className={openVerifyModal.approve ? 'btn btn-primary' : 'btn-danger'} 
+                className={openVerifyModal.approve ? 'btn btn-primary' : 'btn btn-danger'} 
                 onClick={() => handleVerifyTruck(openVerifyModal.approve)}
                 disabled={actionLoading}
               >
@@ -1520,7 +2026,7 @@ const AdminDashboard = () => {
                 border: '1px solid rgba(234, 179, 8, 0.25)' 
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
-                  <span style={{ fontSize: '1rem' }}>💡</span>
+                  <FaLightbulb size={15} style={{ color: '#eab308' }} />
                   <strong style={{ color: 'var(--text-primary)', fontSize: '0.88rem' }}>How does Version Control work?</strong>
                 </div>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', lineHeight: '1.5', margin: 0 }}>
@@ -1559,9 +2065,12 @@ const AdminDashboard = () => {
                               borderRadius: '4px',
                               background: v.isMandatoryUpdate ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)',
                               color: v.isMandatoryUpdate ? '#ef4444' : '#3b82f6',
-                              fontWeight: 600
+                              fontWeight: 600,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem'
                             }}>
-                              {v.isMandatoryUpdate ? '⚠️ Force Upgrade' : '✓ Optional'}
+                              {v.isMandatoryUpdate ? <><FaExclamationTriangle size={11} /> Force Upgrade</> : <><FaCheck size={11} /> Optional</>}
                             </span>
                           </td>
                           <td>
@@ -1610,9 +2119,9 @@ const AdminDashboard = () => {
                     onChange={(e) => setNewVersionForm({...newVersionForm, platform: e.target.value})}
                     required
                   >
-                    <option value="WEB">🌐 WEB (Browser Dashboard)</option>
-                    <option value="ANDROID">📱 ANDROID (Driver / Customer App)</option>
-                    <option value="IOS">🍎 IOS (Apple App Store)</option>
+                    <option value="WEB">WEB (Browser Dashboard)</option>
+                    <option value="ANDROID">ANDROID (Driver / Customer App)</option>
+                    <option value="IOS">IOS (Apple App Store)</option>
                   </select>
                 </div>
                 
@@ -1655,8 +2164,8 @@ const AdminDashboard = () => {
                       checked={newVersionForm.isMandatoryUpdate}
                       onChange={(e) => setNewVersionForm({...newVersionForm, isMandatoryUpdate: e.target.checked})}
                     />
-                    <span style={{ fontSize: '0.85rem', fontWeight: newVersionForm.isMandatoryUpdate ? 600 : 'normal' }}>
-                      {newVersionForm.isMandatoryUpdate ? '⚠️ Force Upgrade (Lock App until updated)' : 'Optional Update (User can update later)'}
+                    <span style={{ fontSize: '0.85rem', fontWeight: newVersionForm.isMandatoryUpdate ? 600 : 'normal', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                      {newVersionForm.isMandatoryUpdate ? <><FaExclamationTriangle size={13} style={{ color: '#ef4444' }} /> Force Upgrade (Lock App until updated)</> : 'Optional Update (User can update later)'}
                     </span>
                   </label>
                 </div>
@@ -1671,9 +2180,9 @@ const AdminDashboard = () => {
                   color: 'var(--text-secondary)'
                 }}>
                   {newVersionForm.isMandatoryUpdate ? (
-                    <span>🚨 <strong>Strict Mode:</strong> Users on older versions will be blocked until they update.</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}><FaExclamationCircle size={13} style={{ color: '#ef4444' }} /> <strong>Strict Mode:</strong> Users on older versions will be blocked until they update.</span>
                   ) : (
-                    <span>ℹ️ <strong>Flexible Mode:</strong> Users can continue using older versions or choose to update later.</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}><FaInfoCircle size={13} style={{ color: '#3b82f6' }} /> <strong>Flexible Mode:</strong> Users can continue using older versions or choose to update later.</span>
                   )}
                 </div>
 
@@ -1699,10 +2208,20 @@ const AdminDashboard = () => {
           </p>
 
           {!notificationConfig ? (
-            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-              <FaSpinner size={24} className="pulse-icon" style={{ animation: 'spin 1s linear infinite' }} />
-              <p style={{ marginTop: '1rem' }}>Connecting to Notification Service...</p>
-            </div>
+            notificationError ? (
+              <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-md)' }}>
+                <FaExclamationTriangle size={24} style={{ color: '#ca8a04', marginBottom: '0.5rem' }} />
+                <p style={{ margin: '0.25rem 0 1rem', fontWeight: 600 }}>{notificationError}</p>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={fetchDashboardData}>
+                  Retry Connection
+                </button>
+              </div>
+            ) : (
+              <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                <FaSpinner size={24} className="pulse-icon" style={{ animation: 'spin 1s linear infinite' }} />
+                <p style={{ marginTop: '1rem' }}>Connecting to Notification Service...</p>
+              </div>
+            )
           ) : (
             <div className="grid-2" style={{ gap: '2rem' }}>
               
@@ -1830,7 +2349,7 @@ const AdminDashboard = () => {
                 Cancel
               </button>
               <button 
-                className={openSuspendModal.suspend ? 'btn btn-danger' : 'btn-primary'} 
+                className={openSuspendModal.suspend ? 'btn btn-danger' : 'btn btn-primary'} 
                 onClick={handleSuspendUser}
                 disabled={actionLoading}
               >
@@ -1999,6 +2518,126 @@ const AdminDashboard = () => {
                 >
                   {actionLoading ? 'Applying...' : 'Apply Status Override'}
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full Support Ticket Modal */}
+      {selectedTicket && (
+        <div className="modal-overlay" onClick={(e) => { if (e.target.className === 'modal-overlay') setSelectedTicket(null); }}>
+          <div className="modal-content" style={{ maxWidth: '680px' }}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>{selectedTicket.subject}</h3>
+                <span style={{ fontFamily: 'monospace', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                  Ticket #{selectedTicket.id}
+                </span>
+              </div>
+              <button className="icon-btn" onClick={() => setSelectedTicket(null)}><FaTimes /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {loadingTicketDetail && (
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Loading full ticket details…</div>
+              )}
+
+              <div style={{
+                padding: '0.9rem 1rem',
+                borderRadius: 'var(--radius-sm)',
+                background: 'rgba(99,102,241,0.06)',
+                border: '1px solid rgba(99,102,241,0.2)',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gap: '0.6rem',
+                fontSize: '0.85rem'
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Platform User ID</div>
+                  <div style={{ fontFamily: 'monospace', fontWeight: 800, color: '#4f46e5' }}>{selectedTicket.raisedByUserCode || 'N/A'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>User</div>
+                  <div style={{ fontWeight: 700 }}>{selectedTicket.raisedByName} ({selectedTicket.raisedByRole?.replace('ROLE_', '')})</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Email</div>
+                  <div>{selectedTicket.raisedByEmail}</div>
+                </div>
+                {selectedTicket.raisedByPhone && (
+                  <div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Phone</div>
+                    <div>{selectedTicket.raisedByPhone}</div>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                <span><strong>Category:</strong> {selectedTicket.category}</span>
+                <span>&middot;</span>
+                <span><strong>Status:</strong> {selectedTicket.status}</span>
+                <span>&middot;</span>
+                <span><strong>Raised:</strong> {new Date(selectedTicket.createdAt).toLocaleString('en-IN')}</span>
+              </div>
+
+              <div style={{ padding: '1rem', borderRadius: 'var(--radius-sm)', background: 'rgba(0,0,0,0.05)', lineHeight: 1.65, fontSize: '0.92rem', whiteSpace: 'pre-wrap' }}>
+                {selectedTicket.description}
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '1rem' }}>
+                <label className="form-label" style={{ fontSize: '0.84rem', marginBottom: '0.4rem', display: 'block' }}>
+                  <FaReply size={12} style={{ marginRight: 4, color: '#6366f1' }} />
+                  Admin Reply
+                </label>
+                <textarea
+                  className="form-input"
+                  rows={3}
+                  style={{ resize: 'vertical', fontSize: '0.88rem', lineHeight: 1.6 }}
+                  placeholder="Type your reply to this ticket..."
+                  value={ticketReplyMap[selectedTicket.id] ?? selectedTicket.adminReply ?? ''}
+                  onChange={(e) => setTicketReplyMap(prev => ({ ...prev, [selectedTicket.id]: e.target.value }))}
+                />
+                <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <select
+                    className="form-select"
+                    style={{ flex: 1, minWidth: 160 }}
+                    value={ticketStatusMap[selectedTicket.id] ?? selectedTicket.status}
+                    onChange={(e) => setTicketStatusMap(prev => ({ ...prev, [selectedTicket.id]: e.target.value }))}
+                  >
+                    <option value="OPEN">Open</option>
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="RESOLVED">Resolved</option>
+                    <option value="CLOSED">Closed</option>
+                  </select>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={ticketReplyLoading[selectedTicket.id]}
+                    onClick={async () => {
+                      const tid = selectedTicket.id;
+                      const replyText = ticketReplyMap[tid] ?? selectedTicket.adminReply ?? '';
+                      const replyStatus = ticketStatusMap[tid] ?? selectedTicket.status;
+                      setTicketReplyLoading(prev => ({ ...prev, [tid]: true }));
+                      try {
+                        const res = await api.put(`/tickets/admin/${tid}/reply`, {
+                          adminReply: replyText,
+                          status: replyStatus,
+                        });
+                        const updated = res.data.data;
+                        setSupportTickets(prev => prev.map(t => t.id === tid ? updated : t));
+                        setSelectedTicket(updated);
+                        showToast('success', 'Ticket updated successfully');
+                      } catch (err) {
+                        showToast('error', err.message || 'Failed to update ticket');
+                      } finally {
+                        setTicketReplyLoading(prev => ({ ...prev, [tid]: false }));
+                      }
+                    }}
+                  >
+                    {ticketReplyLoading[selectedTicket.id]
+                      ? <FaSpinner size={14} style={{ animation: 'spin 1s linear infinite' }} />
+                      : <><FaReply size={14} style={{ marginRight: 4 }} />Update Ticket</>}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

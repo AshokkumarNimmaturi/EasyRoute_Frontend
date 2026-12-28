@@ -38,13 +38,25 @@ const Navbar = () => {
 
   return (
     <>
-      <nav className="navbar" style={{ boxShadow: 'var(--shadow-sm)' }}>
-      <Link to="/" className="logo-section" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', textDecoration: 'none' }}>
-        <img src={logo} alt="EasyRoute Logo" style={{ height: '36px', width: '36px', objectFit: 'cover', borderRadius: '6px', transform: 'scale(1.4)' }} className="pulse-icon" />
-        <span className="gradient-text" style={{ fontSize: '1.4rem', fontWeight: 800 }}>EasyRoute</span>
-      </Link>
+      <nav className="navbar">
+        <div className="navbar-inner">
+          <Link to="/" className="logo-section" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', textDecoration: 'none' }}>
+            <img src={logo} alt="EasyRoute Logo" style={{ height: '36px', width: '36px', objectFit: 'contain', borderRadius: '8px' }} />
+            <span style={{ fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.02em', color: '#18181b' }}>
+              Easy<span style={{ color: '#ea580c' }}>Route</span>
+            </span>
+          </Link>
 
-      <div className="nav-links" style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+          {location.pathname === '/' && (
+            <div className="navbar-anchor-links">
+              <a href="#quick-dock" style={{ fontSize: '0.92rem', fontWeight: 600, color: '#3f3f46' }}>Track &amp; Quote</a>
+              <a href="#solutions" style={{ fontSize: '0.92rem', fontWeight: 600, color: '#3f3f46' }}>Solutions</a>
+              <a href="#fleet" style={{ fontSize: '0.92rem', fontWeight: 600, color: '#3f3f46' }}>Fleet &amp; Hubs</a>
+              <a href="#services" style={{ fontSize: '0.92rem', fontWeight: 600, color: '#3f3f46' }}>Network</a>
+            </div>
+          )}
+
+          <div className="nav-links" style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
         {/* Navigation Links */}
         {location.pathname !== '/' && (
           <Link 
@@ -96,15 +108,16 @@ const Navbar = () => {
         ) : (
           <>
             {/* Guest Navigation */}
-            <Link to="/login" className="btn btn-secondary btn-sm" style={{ padding: '0.5rem 1rem' }}>
+            <Link to="/login" className="btn btn-secondary btn-sm" style={{ padding: '0.52rem 1.1rem', fontWeight: 600, color: '#18181b' }}>
               <span>Sign In</span>
             </Link>
-            <Link to="/register" className="btn btn-primary btn-sm" style={{ padding: '0.5rem 1rem' }}>
+            <Link to="/register" className="btn btn-sm" style={{ padding: '0.52rem 1.2rem', background: '#ea580c', color: '#ffffff', fontWeight: 700 }}>
               <span>Get Started</span>
             </Link>
           </>
         )}
-      </div>
+          </div>
+        </div>
       </nav>
 
       {/* Logout Confirmation Modal */}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FaCalculator, FaBox, FaMapMarkerAlt, FaTruck, FaRupeeSign, FaSpinner } from 'react-icons/fa';
+import { FaCalculator, FaBox, FaMapMarkerAlt, FaTruck, FaRupeeSign, FaSpinner, FaChartLine } from 'react-icons/fa';
 import api from '../api';
 
 const PricingCalculator = () => {
@@ -163,7 +163,7 @@ const PricingCalculator = () => {
                             <FaBox style={{ color: '#10b981' }} /> Pickup Payout: <strong style={{ color: 'var(--text-primary)' }}>₹{opt.pickupPayout}</strong>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <span style={{ color: '#ef4444' }}>⚡</span> Admin Margin: <strong style={{ color: 'var(--text-primary)' }}>₹{opt.adminMargin}</strong>
+                            <FaChartLine style={{ color: '#ef4444' }} /> Admin Margin: <strong style={{ color: 'var(--text-primary)' }}>₹{opt.adminMargin}</strong>
                           </div>
                         </div>
                       )}

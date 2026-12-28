@@ -1,9 +1,31 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../api';
 import { AuthContext } from '../context/AuthContext';
 import MyRateCardWidget from '../components/MyRateCardWidget';
-import { FaTimes, FaWallet, FaBox, FaChevronDown, FaClock, FaArrowRight, FaShieldVirus, FaCheckCircle, FaChevronUp, FaStar, FaCreditCard, FaTruck, FaSpinner, FaLocationArrow, FaChartBar, FaArrowUp, FaCalendarAlt, FaPhone, FaEnvelope, FaMapMarkerAlt, FaComment, FaPlus, FaTrash } from 'react-icons/fa';
+import { FaTimes, FaWallet, FaBox, FaChevronDown, FaClock, FaArrowRight, FaShieldVirus, FaCheckCircle, FaChevronUp, FaStar, FaCreditCard, FaTruck, FaSpinner, FaLocationArrow, FaChartBar, FaArrowUp, FaCalendarAlt, FaPhone, FaEnvelope, FaMapMarkerAlt, FaComment, FaPlus, FaTrash, FaBan, FaExclamationTriangle, FaShieldAlt, FaCheck } from 'react-icons/fa';
+
+let razorpayScriptPromise = null;
+
+/** Lazily loads Razorpay Checkout only when a customer initiates payment. */
+const loadRazorpayScript = () => {
+  if (window.Razorpay) return Promise.resolve(true);
+  if (razorpayScriptPromise) return razorpayScriptPromise;
+
+  razorpayScriptPromise = new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => {
+      razorpayScriptPromise = null;
+      resolve(false);
+    };
+    document.body.appendChild(script);
+  });
+
+  return razorpayScriptPromise;
+};
 
 
 
@@ -25,7 +47,7 @@ const MONTHS = ['Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr'];
 const FAQ_ITEMS = [
   {
     q: 'How is the estimated shipment cost calculated?',
-    a: 'Our pricing uses a base fare of ₹500 plus ₹2.50 per kg of total cargo weight. This estimate is shown before booking confirmation and reflects the final invoice amount.'
+    a: 'All pricing is calculated dynamically on the server from Admin-managed courier rate cards based on your pickup/delivery zone, chargeable weight (actual vs volumetric), fuel surcharge, COD fee (if applicable), and GST.'
   },
   {
     q: 'Can I cancel a shipment after booking?',
@@ -40,6 +62,13 @@ const FAQ_ITEMS = [
     a: 'Online payment integration (UPI, cards, net banking) is coming in the next platform update. Currently, billing is handled offline by your account manager.'
   },
 ];
+
+const generateIdempotencyKey = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return 'idemp_' + crypto.randomUUID();
+  }
+  return 'idemp_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
+};
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 const getStepIndex = (status) => STATUS_ORDER.indexOf(status);
@@ -182,14 +211,28 @@ const CustomerDashboardInner = () => {
   // ── Booking Form State ───────────────────────────────────────────────────
   const [pickupAddress, setPickupAddress] = useState('');
   const [pickupCity, setPickupCity]       = useState('');
+  const [pickupPincode, setPickupPincode] = useState('');
+  const [pickupRegion, setPickupRegion]   = useState('');
   const [dropAddress, setDropAddress]     = useState('');
   const [dropCity, setDropCity]           = useState('');
+  const [dropPincode, setDropPincode]     = useState('');
+  const [dropRegion, setDropRegion]       = useState('');
   const [distanceKm, setDistanceKm]       = useState(0);
   const [scheduledPickupTime, setScheduledPickupTime] = useState('');
   const [paymentMode, setPaymentMode] = useState('ONLINE');
   const [items, setItems] = useState([
     { itemName: '', quantity: 1, weightKg: 10, description: '', fragile: false }
   ]);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
+  const isFirstFormRender = useRef(true);
+
+  useEffect(() => {
+    if (isFirstFormRender.current) {
+      isFirstFormRender.current = false;
+      return;
+    }
+    setIdempotencyKey(generateIdempotencyKey());
+  }, [pickupAddress, pickupCity, dropAddress, dropCity, distanceKm, scheduledPickupTime, paymentMode, items]);
 
   // ── Shipments & global state ─────────────────────────────────────────────
   const [shipments, setShipments]   = useState([]);
@@ -215,6 +258,8 @@ const CustomerDashboardInner = () => {
   const [supportSubject, setSupportSubject]   = useState('');
   const [supportMessage, setSupportMessage]   = useState('');
   const [ticketId, setTicketId]               = useState(null);
+  const [submittedTicket, setSubmittedTicket] = useState(null);
+  const [showTicketModal, setShowTicketModal] = useState(false);
   const [submittingTicket, setSubmittingTicket] = useState(false);
 
   // ── Fetch shipments ───────────────────────────────────────────────────────
@@ -237,18 +282,71 @@ const CustomerDashboardInner = () => {
   };
 
   const [estimatedCost, setEstimatedCost] = useState(0);
+  const [estimateBreakdown, setEstimateBreakdown] = useState(null);
 
   const totalWeight = items.reduce((acc, item) => {
     return acc + (parseInt(item.quantity) || 0) * (parseFloat(item.weightKg) || 0);
   }, 0);
 
   useEffect(() => {
+    const cleanPin = pickupPincode.trim();
+    if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      setPickupRegion('');
+      return;
+    }
+    let active = true;
+    api
+      .get(`/pricing/pincode/${cleanPin}`)
+      .then((res) => {
+        if (!active) return;
+        const loc = res.data?.data;
+        if (loc) {
+          const cityName = loc.city || loc.district || '';
+          if (cityName) setPickupCity((prev) => prev || cityName);
+          if (loc.state) setPickupRegion(`${cityName ? `${cityName}, ` : ''}${loc.state}`);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pickupPincode]);
+
+  useEffect(() => {
+    const cleanPin = dropPincode.trim();
+    if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      setDropRegion('');
+      return;
+    }
+    let active = true;
+    api
+      .get(`/pricing/pincode/${cleanPin}`)
+      .then((res) => {
+        if (!active) return;
+        const loc = res.data?.data;
+        if (loc) {
+          const cityName = loc.city || loc.district || '';
+          if (cityName) setDropCity((prev) => prev || cityName);
+          if (loc.state) setDropRegion(`${cityName ? `${cityName}, ` : ''}${loc.state}`);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [dropPincode]);
+
+  useEffect(() => {
     const fetchEstimate = async () => {
-      if (pickupCity && dropCity && items.length > 0) {
+      const hasValidPins = /^[1-9][0-9]{5}$/.test(pickupPincode.trim()) && /^[1-9][0-9]{5}$/.test(dropPincode.trim());
+      if (((pickupCity && dropCity) || hasValidPins) && items.length > 0) {
         try {
           const payload = {
-            pickupCity,
-            dropCity,
+            pickupCity: pickupCity || 'Origin',
+            dropCity: dropCity || 'Destination',
+            pickupPincode: pickupPincode.trim() || undefined,
+            dropPincode: dropPincode.trim() || undefined,
+            paymentMode,
             items: items.map(it => ({
               itemName: it.itemName,
               quantity: parseInt(it.quantity) || 1,
@@ -260,6 +358,7 @@ const CustomerDashboardInner = () => {
           if (res.data?.data) {
             setDistanceKm(res.data.data.distanceKm);
             setEstimatedCost(res.data.data.estimatedCost);
+            setEstimateBreakdown(res.data.data);
           }
         } catch (error) {
           console.log('Estimate fetch failed:', error);
@@ -272,7 +371,7 @@ const CustomerDashboardInner = () => {
     }, 500);
 
     return () => clearTimeout(timeoutId);
-  }, [pickupCity, dropCity, items]);
+  }, [pickupCity, dropCity, pickupPincode, dropPincode, paymentMode, items]);
 
   // ── Item handlers ────────────────────────────────────────────────────────
   const handleAddItem = () =>
@@ -295,9 +394,14 @@ const CustomerDashboardInner = () => {
 
   const handleBookShipment = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     if (!pickupAddress || !pickupCity || !dropAddress || !dropCity || !scheduledPickupTime) {
       setError('Please fill in all routing and schedule fields');
+      return;
+    }
+    if (!/^[1-9][0-9]{5}$/.test(pickupPincode.trim()) || !/^[1-9][0-9]{5}$/.test(dropPincode.trim())) {
+      setError('Please enter valid 6-digit Indian Pickup and Delivery pincodes');
       return;
     }
     const invalidItems = items.some(item => !item.itemName || item.quantity < 1 || item.weightKg <= 0);
@@ -306,17 +410,14 @@ const CustomerDashboardInner = () => {
       return;
     }
     setSubmitting(true);
-    const pickupLat = (12.9 + Math.random() * 10).toFixed(6);
-    const pickupLng = (77.5 + Math.random() * 10).toFixed(6);
-    const dropLat   = (12.9 + Math.random() * 10).toFixed(6);
-    const dropLng   = (77.5 + Math.random() * 10).toFixed(6);
     try {
       const payload = {
         pickupAddress, pickupCity, dropAddress, dropCity,
-        pickupLat, pickupLng, dropLat, dropLng,
+        pickupPincode: pickupPincode.trim(),
+        dropPincode: dropPincode.trim(),
         distanceKm,
         paymentMode,
-        idempotencyKey: 'idemp_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+        idempotencyKey,
         scheduledPickupTime: new Date(scheduledPickupTime).toISOString().slice(0, 19),
         items: items.map(it => ({
           itemName:    it.itemName,
@@ -330,41 +431,10 @@ const CustomerDashboardInner = () => {
       const data = res.data.data;
       
       if (data.razorpayOrderId) {
-        const options = {
-          key: data.razorpayKey,
-          amount: data.estimatedCost * 100, // paise
-          currency: 'INR',
-          name: 'Easy Route Logistics',
-          description: 'Shipment Booking Payment',
-          order_id: data.razorpayOrderId,
-          handler: async function (response) {
-            try {
-              await api.post(`/shipments/${data.id}/verify-payment`, {
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpayOrderId: response.razorpay_order_id,
-                razorpaySignature: response.razorpay_signature
-              });
-              showToast('success', 'Payment successful! Shipment booked.');
-              fetchShipments();
-              setActiveTab(1); // switch to Track Packages
-            } catch (err) {
-              showToast('error', 'Payment verification failed.');
-            }
-          },
-          prefill: {
-            name: user?.name || '',
-            email: user?.email || '',
-          },
-          theme: {
-            color: '#3b82f6'
-          }
-        };
-
-        const rzp = new window.Razorpay(options);
-        rzp.on('payment.failed', function (response) {
-          showToast('error', 'Payment Failed: ' + response.error.description);
+        await openRazorpayCheckout(data, {
+          successMessage: 'Payment successful! Shipment booked.',
+          switchToTrack: true,
         });
-        rzp.open();
       } else {
         if (data.paymentGatewayFallbackActive) {
           showToast('warning', `[Resilience Fallback] Payment Service returned HTTP ${data.paymentGatewayStatusCode || 503}. Order saved in PENDING state!`);
@@ -375,9 +445,12 @@ const CustomerDashboardInner = () => {
         setActiveTab(1);
       }
 
-      setPickupAddress(''); setPickupCity(''); setDropAddress(''); setDropCity(''); setDistanceKm(0);
+      setPickupAddress(''); setPickupCity(''); setPickupPincode(''); setPickupRegion('');
+      setDropAddress(''); setDropCity(''); setDropPincode(''); setDropRegion(''); setDistanceKm(0);
       setScheduledPickupTime('');
+      setEstimateBreakdown(null);
       setItems([{ itemName: '', quantity: 1, weightKg: 10, description: '', fragile: false }]);
+      setIdempotencyKey(generateIdempotencyKey());
     } catch (err) {
       const errMsg = err.response?.data?.message || err.message || 'Booking failed';
       setError(errMsg);
@@ -397,7 +470,13 @@ const CustomerDashboardInner = () => {
     }
   };
 
-  const handlePayNow = (shipment) => {
+  const openRazorpayCheckout = async (shipment, { successMessage, switchToTrack }) => {
+    const loaded = await loadRazorpayScript();
+    if (!loaded || !window.Razorpay) {
+      showToast('error', 'Unable to load Razorpay Checkout. Check your network and try again.');
+      return;
+    }
+
     const options = {
       key: shipment.razorpayKey,
       amount: shipment.estimatedCost * 100,
@@ -410,10 +489,11 @@ const CustomerDashboardInner = () => {
           await api.post(`/shipments/${shipment.id}/verify-payment`, {
             razorpayPaymentId: response.razorpay_payment_id,
             razorpayOrderId: response.razorpay_order_id,
-            razorpaySignature: response.razorpay_signature
+            razorpaySignature: response.razorpay_signature,
           });
-          showToast('success', 'Payment successful!');
+          showToast('success', successMessage);
           fetchShipments();
+          if (switchToTrack) setActiveTab(1);
         } catch (err) {
           showToast('error', 'Payment verification failed.');
         }
@@ -423,14 +503,21 @@ const CustomerDashboardInner = () => {
         email: user?.email || '',
       },
       theme: {
-        color: '#3b82f6'
-      }
+        color: '#ea580c',
+      },
     };
     const rzp = new window.Razorpay(options);
     rzp.on('payment.failed', function (response) {
       showToast('error', 'Payment Failed: ' + response.error.description);
     });
     rzp.open();
+  };
+
+  const handlePayNow = async (shipment) => {
+    await openRazorpayCheckout(shipment, {
+      successMessage: 'Payment successful!',
+      switchToTrack: false,
+    });
   };
 
   // ── Cancel shipment ───────────────────────────────────────────────────────
@@ -462,21 +549,37 @@ const CustomerDashboardInner = () => {
   };
 
   // ── Support ticket submit ─────────────────────────────────────────────────
-  const handleSupportSubmit = (e) => {
+  const handleSupportSubmit = async (e) => {
     e.preventDefault();
     if (!supportSubject.trim() || !supportMessage.trim()) {
       showToast('error', 'Please fill in subject and message');
       return;
     }
+    const categoryMap = {
+      Technical: 'OTHER',
+      Billing: 'PAYMENT',
+      Shipment: 'SHIPMENT',
+      Other: 'OTHER',
+    };
     setSubmittingTicket(true);
-    setTimeout(() => {
-      const id = 'ER-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-      setTicketId(id);
-      setSubmittingTicket(false);
+    try {
+      const res = await api.post('/tickets', {
+        subject: supportSubject,
+        description: supportMessage,
+        category: categoryMap[supportCategory] || 'OTHER',
+      });
+      const created = res.data?.data;
+      setSubmittedTicket(created || null);
+      setTicketId(created?.id || 'SUBMITTED');
       setSupportSubject('');
       setSupportMessage('');
       setSupportCategory('Technical');
-    }, 1200);
+      showToast('success', 'Support ticket raised successfully!');
+    } catch (err) {
+      showToast('error', err.response?.data?.message || err.message || 'Failed to submit support ticket');
+    } finally {
+      setSubmittingTicket(false);
+    }
   };
 
   // ── Derived stats ─────────────────────────────────────────────────────────
@@ -488,6 +591,7 @@ const CustomerDashboardInner = () => {
   // - Online Payment: counts if paid successfully (paymentStatus === 'SUCCESS')
   // - Cash on Delivery (COD): counts ONLY when shipment is successfully DELIVERED
   const totalSpent       = shipments.reduce((acc, s) => {
+    if (s.status === 'CANCELLED') return acc;
     const cost = parseFloat(s.estimatedCost) || 0;
     const isOnlinePaid = (s.paymentMode === 'ONLINE' || !s.paymentMode) && s.paymentStatus === 'SUCCESS';
     const isCodDelivered = s.paymentMode === 'COD' && s.status === 'DELIVERED';
@@ -546,7 +650,7 @@ const CustomerDashboardInner = () => {
       {toast && (
         <div className="toast-container">
           <div className={`toast toast-${toast.type}`}>
-            <span style={{ fontSize: '1.2rem' }}>{toast.type === 'success' ? '✓' : '✗'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center' }}>{toast.type === 'success' ? <FaCheck size={14} /> : <FaTimes size={14} />}</span>
             <span>{toast.message}</span>
           </div>
         </div>
@@ -556,7 +660,7 @@ const CustomerDashboardInner = () => {
       <div className="dashboard-header">
         <div>
           <h1 className="dashboard-title">
-            Welcome back{user?.name ? `, ${user.name.split(' ')[0]}` : ''}! 👋
+            Welcome back{user?.name ? `, ${user.name.split(' ')[0]}` : ''}!
           </h1>
           <p className="dashboard-subtitle">
             Manage your deliveries, track packages, and get support — all in one place.
@@ -673,6 +777,17 @@ const CustomerDashboardInner = () => {
                     className="form-input" value={pickupCity}
                     onChange={(e) => setPickupCity(e.target.value)} />
                 </div>
+                <div className="form-group">
+                  <label className="form-label">Pickup Pincode *</label>
+                  <input type="text" required placeholder="e.g. 560001" maxLength={6}
+                    className="form-input" value={pickupPincode}
+                    onChange={(e) => setPickupPincode(e.target.value)} />
+                  {pickupRegion && (
+                    <span style={{ fontSize: '0.75rem', color: '#059669', display: 'block', marginTop: '0.25rem' }}>
+                      {pickupRegion}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Drop row */}
@@ -693,6 +808,17 @@ const CustomerDashboardInner = () => {
                   <input type="text" required placeholder="e.g. Mumbai"
                     className="form-input" value={dropCity}
                     onChange={(e) => setDropCity(e.target.value)} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Delivery Pincode *</label>
+                  <input type="text" required placeholder="e.g. 400001" maxLength={6}
+                    className="form-input" value={dropPincode}
+                    onChange={(e) => setDropPincode(e.target.value)} />
+                  {dropRegion && (
+                    <span style={{ fontSize: '0.75rem', color: '#059669', display: 'block', marginTop: '0.25rem' }}>
+                      {dropRegion}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -772,13 +898,20 @@ const CustomerDashboardInner = () => {
                 }}>
                   <div>
                     <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block' }}>
-                      Cargo Weight: {totalWeight.toFixed(1)} kg • Distance: {distanceKm.toFixed(1)} km
+                      Cargo Weight: {totalWeight.toFixed(1)} kg • Distance: {Number(distanceKm || 0).toFixed(1)} km
+                      {estimateBreakdown?.zone ? ` • Zone: ${estimateBreakdown.zone}` : ''}
+                      {estimateBreakdown?.courierName ? ` • Carrier: ${estimateBreakdown.courierName}` : ''}
                     </span>
                     <span style={{ fontSize: '1.1rem', fontWeight: 700 }}>Estimated Fare</span>
+                    {estimateBreakdown?.freight != null && (
+                      <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'block', marginTop: '0.15rem' }}>
+                        Freight ₹{estimateBreakdown.freight} · Fuel ₹{estimateBreakdown.fuelCharge || 0} · COD ₹{estimateBreakdown.codCharge || 0} · GST ₹{estimateBreakdown.gstCharge || 0}
+                      </span>
+                    )}
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <span style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--color-secondary)' }}>
-                      ₹{estimatedCost.toFixed(2)}
+                      ₹{Number(estimatedCost || 0).toFixed(2)}
                     </span>
                   </div>
                 </div>
@@ -995,8 +1128,10 @@ const CustomerDashboardInner = () => {
                         background: 'rgba(255,50,50,0.06)', borderRadius: 'var(--radius-sm)',
                         border: '1px solid rgba(255,50,50,0.15)',
                         color: '#ef4444', fontSize: '0.88rem', fontWeight: 600,
+                        display: 'flex', alignItems: 'center', gap: '0.5rem'
                       }}>
-                        🚫 This shipment was cancelled.
+                        <FaBan size={14} />
+                        <span>This shipment was cancelled.</span>
                       </div>
                     )}
 
@@ -1204,9 +1339,13 @@ const CustomerDashboardInner = () => {
 
             {/* Support ticket form */}
             <div className="glass-card">
-              <h3 className="form-section-title">
-                <FaComment size={20} />
-                <span>Submit a Support Ticket</span>
+              <h3 className="form-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><FaComment size={20} /> Submit a Support Ticket</span>
+                {user?.userCode && (
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.78rem', padding: '0.2rem 0.65rem', borderRadius: 50, background: 'rgba(99,102,241,0.12)', color: '#4f46e5', fontWeight: 700 }}>
+                    User ID: {user.userCode}
+                  </span>
+                )}
               </h3>
 
               {ticketId ? (
@@ -1218,21 +1357,26 @@ const CustomerDashboardInner = () => {
                   <FaCheckCircle size={52} color="#10b981" style={{ marginBottom: '1rem' }} />
                   <h4 style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>Ticket Submitted!</h4>
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1rem' }}>
-                    Your support request has been received. Our team will respond within 24 hours.
+                    Your support request has been received{submittedTicket?.raisedByUserCode ? ` under Platform ID ${submittedTicket.raisedByUserCode}` : ''}. Our team will respond within 24 hours.
                   </p>
-                  <div style={{
-                    display: 'inline-block', background: 'var(--color-primary-glow)',
-                    border: '1px solid var(--color-primary)', borderRadius: 'var(--radius-sm)',
-                    padding: '0.5rem 1.25rem', fontFamily: 'monospace',
-                    fontWeight: 700, fontSize: '1.1rem', color: 'var(--color-primary)',
-                    letterSpacing: '0.1em', marginBottom: '1.5rem'
-                  }}>
-                    {ticketId}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowTicketModal(true)}
+                    title="Click to view full ticket"
+                    style={{
+                      display: 'inline-block', background: 'var(--color-primary-glow)',
+                      border: '1px solid var(--color-primary)', borderRadius: 'var(--radius-sm)',
+                      padding: '0.5rem 1.25rem', fontFamily: 'monospace',
+                      fontWeight: 700, fontSize: '1rem', color: 'var(--color-primary)',
+                      letterSpacing: '0.05em', marginBottom: '1.5rem', cursor: 'pointer'
+                    }}
+                  >
+                    #{ticketId} (View Full Ticket)
+                  </button>
                   <br />
                   <button
                     className="btn btn-secondary btn-sm"
-                    onClick={() => setTicketId(null)}
+                    onClick={() => { setTicketId(null); setSubmittedTicket(null); }}
                   >
                     Submit Another Ticket
                   </button>
@@ -1581,10 +1725,11 @@ const CustomerDashboardInner = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '2rem',
+              gap: '0.35rem',
               margin: '0 auto 1.25rem auto'
             }}>
-              💳⚠️
+              <FaCreditCard size={22} />
+              <FaExclamationTriangle size={22} />
             </div>
 
             <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
@@ -1606,7 +1751,10 @@ const CustomerDashboardInner = () => {
               marginBottom: '1.5rem',
               lineHeight: '1.5'
             }}>
-              <strong>🛡️ No Money Deducted & No Order Placed:</strong>
+              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                <FaShieldAlt size={14} style={{ color: '#ca8a04' }} />
+                <span>No Money Deducted &amp; No Order Placed:</span>
+              </strong>
               <div style={{ marginTop: '0.25rem' }}>
                 Your bank account has not been charged and no shipment was booked. Please try booking again in a few moments, or select <strong>Cash on Delivery (COD)</strong> if urgent.
               </div>
@@ -1632,6 +1780,39 @@ const CustomerDashboardInner = () => {
               >
                 Switch to COD
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Submitted Ticket Detail Modal */}
+      {showTicketModal && submittedTicket && (
+        <div className="modal-overlay" onClick={(e) => { if (e.target.className === 'modal-overlay') setShowTicketModal(false); }}>
+          <div className="modal-content" style={{ maxWidth: '580px' }}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>{submittedTicket.subject}</h3>
+                <span style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                  Ticket #{submittedTicket.id}
+                </span>
+              </div>
+              <button className="icon-btn" onClick={() => setShowTicketModal(false)}><FaTimes /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {submittedTicket.raisedByUserCode && (
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.78rem', fontWeight: 700, padding: '0.2rem 0.65rem', borderRadius: 50, background: 'rgba(99,102,241,0.12)', color: '#4f46e5' }}>
+                    User ID: {submittedTicket.raisedByUserCode}
+                  </span>
+                )}
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, padding: '0.2rem 0.65rem', borderRadius: 50, background: 'rgba(59,130,246,0.12)', color: '#3b82f6' }}>
+                  {submittedTicket.status}
+                </span>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Category: {submittedTicket.category}</span>
+              </div>
+              <div style={{ padding: '0.85rem', borderRadius: 'var(--radius-sm)', background: 'rgba(0,0,0,0.05)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {submittedTicket.description}
+              </div>
             </div>
           </div>
         </div>
