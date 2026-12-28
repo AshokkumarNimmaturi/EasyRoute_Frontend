@@ -1,16 +1,15 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useLocation } from 'react-router-dom';
-import api from '../api';
+import api, { API_ROOT_URL } from '../api';
 import { AuthContext } from '../context/AuthContext';
 import MyRateCardWidget from '../components/MyRateCardWidget';
 import { STATES, CITIES_BY_STATE, LOCATIONS_BY_CITY } from '../utils/locations';
-import { FaChartBar, FaUser, FaSpinner, FaArrowUp, FaBox, FaChevronDown, FaShieldVirus, FaClock, FaLocationArrow, FaPhone, FaArrowRight, FaEnvelope, FaMapMarkerAlt, FaCreditCard, FaChevronUp, FaCheckCircle, FaComment, FaExternalLinkAlt, FaWallet, FaTruck } from 'react-icons/fa';
+import { FaChartBar, FaUser, FaSpinner, FaArrowUp, FaBox, FaChevronDown, FaShieldVirus, FaClock, FaLocationArrow, FaPhone, FaArrowRight, FaEnvelope, FaMapMarkerAlt, FaCreditCard, FaChevronUp, FaCheckCircle, FaComment, FaExternalLinkAlt, FaWallet, FaTruck, FaPlus, FaTimes } from 'react-icons/fa';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const PICKUP_GREEN = 'var(--color-primary)';
 const PICKUP_GREEN_GLOW = 'var(--color-primary-glow)';
 const PICKUP_GREEN_BORDER = 'var(--color-primary)';
-const PAYOUT_PER_JOB = 150;
 const WEEKLY_DATA = [800, 1200, 600, 1500, 900, 1800, 750];
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MAX_BAR_HEIGHT = 200;
@@ -18,7 +17,7 @@ const MAX_BAR_HEIGHT = 200;
 const FAQ_ITEMS = [
   {
     q: 'How does the payout system work?',
-    a: `You earn ₹${PAYOUT_PER_JOB} fixed per completed delivery job. Payouts are processed every Friday for all jobs marked DELIVERED during that week. Funds are credited directly to your registered bank account within 2 business days. You can view your payout history in the Earnings Overview tab.`,
+    a: 'You earn the fixed per-job fee configured in your active Rate Card for every completed delivery job. Payouts are processed weekly for all jobs marked DELIVERED.',
   },
   {
     q: 'How do I confirm the warehouse handover?',
@@ -189,7 +188,7 @@ const JobCard = ({ job, onAction, actionLoading }) => {
             <FaLocationArrow size={12} style={{ color: 'var(--text-muted)', marginRight: '0.3rem', verticalAlign: 'middle' }} />
             <strong style={{ color: 'var(--text-primary)' }}>Weight:</strong> {job.totalWeightKg} kg
           </span>
-          <span style={{ color: PICKUP_GREEN, fontWeight: 700 }}>₹{PAYOUT_PER_JOB}</span>
+          <span style={{ color: PICKUP_GREEN, fontWeight: 700 }}>As per Rate Card</span>
         </div>
       </div>
 
@@ -215,7 +214,7 @@ const JobCard = ({ job, onAction, actionLoading }) => {
         {job.status === 'IN_TRANSIT' && (
           <button className="btn btn-sm btn-secondary" style={{ width: '100%', cursor: 'not-allowed', opacity: 0.7 }} disabled>
             <FaCheckCircle size={14} style={{ color: '#00e6b4' }} />
-            Handed Over ✓
+            <span>Handed Over</span>
           </button>
         )}
         {job.status === 'DELIVERED' && (
@@ -231,7 +230,7 @@ const JobCard = ({ job, onAction, actionLoading }) => {
             gap: '0.4rem',
           }}>
             <FaCheckCircle size={15} />
-            ✓ Completed
+            <span>Completed</span>
           </div>
         )}
       </div>
@@ -399,7 +398,7 @@ const PickupDashboard = () => {
     formData.append('file', file);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`${import.meta.env.VITE_API_V1_URL}/upload/document`, {
+      const res = await fetch(`${API_ROOT_URL}/v1/upload/document`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` },
         body: formData
@@ -425,6 +424,7 @@ const PickupDashboard = () => {
   const [supportSubmitting, setSupportSubmitting] = useState(false);
   const [ticketId, setTicketId] = useState(null);
   const [supportError, setSupportError] = useState('');
+  const [payoutSummary, setPayoutSummary] = useState(null);
 
   // ── Toast helper ──────────────────────────────────────────────────────────
   const showToast = (type, message) => {
@@ -458,9 +458,19 @@ const PickupDashboard = () => {
     }
   };
 
+  const fetchPayoutSummary = async () => {
+    try {
+      const res = await api.get('/rates/payout-summary');
+      setPayoutSummary(res.data?.data || null);
+    } catch {
+      setPayoutSummary(null);
+    }
+  };
+
   useEffect(() => { 
     fetchJobs(); 
     fetchMyTruck();
+    fetchPayoutSummary();
   }, []);
 
   const handleRegisterVehicle = async (e) => {
@@ -589,28 +599,35 @@ const PickupDashboard = () => {
       return;
     }
     setSupportSubmitting(true);
-    await new Promise(r => setTimeout(r, 1200)); // simulate network
-    setTicketId(generateTicketId());
-    setSupportSubmitting(false);
-    setSupportCategory('');
-    setSupportSubject('');
-    setSupportMessage('');
+    try {
+      const res = await api.post('/tickets', {
+        subject: supportSubject,
+        description: supportMessage,
+        category: supportCategory,
+      });
+      const created = res.data?.data;
+      setTicketId(created?.id || 'SUBMITTED');
+      setSupportCategory('');
+      setSupportSubject('');
+      setSupportMessage('');
+      showToast('success', 'Support ticket raised successfully!');
+    } catch (err) {
+      setSupportError(err.response?.data?.message || err.message || 'Failed to raise ticket');
+    } finally {
+      setSupportSubmitting(false);
+    }
   };
 
   // ── Derived stats ─────────────────────────────────────────────────────────
   const totalJobs       = jobs.length;
   const completedJobs   = jobs.filter(j => j.status === 'DELIVERED').length;
   const inProgressJobs  = jobs.filter(j => ['ASSIGNED', 'PICKED', 'IN_TRANSIT'].includes(j.status)).length;
-  const todayEarnings   = jobs.filter(j => {
-    if (j.status !== 'DELIVERED') return false;
-    const d = new Date(j.updatedAt || j.createdAt);
-    const now = new Date();
-    return d.toDateString() === now.toDateString();
-  }).length * PAYOUT_PER_JOB;
-
-  const totalEarned    = completedJobs * PAYOUT_PER_JOB;
-  const thisMonthJobs  = jobs.filter(j => j.status === 'DELIVERED' && isThisMonth(j.updatedAt || j.createdAt));
-  const thisMonthEarned = thisMonthJobs.length * PAYOUT_PER_JOB;
+  const payoutPerJob = Number(payoutSummary?.pickupFixedFee ?? 0);
+  const todayEarnings = Number(payoutSummary?.todayEarnings ?? 0);
+  const totalEarned = Number(payoutSummary?.netEarnings ?? 0);
+  const thisMonthJobs = jobs.filter(j => j.status === 'DELIVERED' && isThisMonth(j.updatedAt || j.createdAt));
+  const thisMonthEarned = Number(payoutSummary?.thisMonthEarnings ?? 0);
+  const pendingReleaseAmount = Number(payoutSummary?.pendingPayout ?? 0);
   const cancelledJobs  = jobs.filter(j => j.status === 'CANCELLED').length;
 
   const completedPct  = totalJobs > 0 ? Math.round((completedJobs / totalJobs) * 100) : 0;
@@ -632,7 +649,7 @@ const PickupDashboard = () => {
       {toast && (
         <div className="toast-container">
           <div className={`toast toast-${toast.type}`}>
-            <span style={{ fontSize: '1.2rem' }}>{toast.type === 'success' ? '✓' : '✗'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center' }}>{toast.type === 'success' ? <FaCheckCircle size={14} /> : <FaTimes size={14} />}</span>
             <span>{toast.message}</span>
           </div>
         </div>
@@ -824,7 +841,7 @@ const PickupDashboard = () => {
                 style={{ width: '100%', padding: '0.85rem', marginBottom: '1.5rem', background: showAddVehicle ? '#64748b' : `linear-gradient(135deg, ${PICKUP_GREEN}, #059669)`, boxShadow: showAddVehicle ? 'none' : `0 4px 15px rgba(16,185,129,0.3)` }}
                 onClick={() => { setShowAddVehicle(!showAddVehicle); setVehicleError(''); }}
               >
-                {showAddVehicle ? '✕ Cancel' : `+ ${trucks.length > 0 ? 'Add Another Vehicle' : 'Register First Vehicle'}`}
+                {showAddVehicle ? <><FaTimes size={14} /> Cancel</> : <><FaPlus size={13} /> {trucks.length > 0 ? 'Add Another Vehicle' : 'Register First Vehicle'}</>}
               </button>
 
               {/* Add Vehicle Form */}
@@ -913,7 +930,7 @@ const PickupDashboard = () => {
                   <div style={{ background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', padding: '2rem', width: '100%', maxWidth: '520px', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                       <h3 style={{ margin: 0 }}>Edit Vehicle Details</h3>
-                      <button className="btn btn-sm btn-secondary" onClick={() => setEditingTruck(null)}>✕</button>
+                      <button className="btn btn-sm btn-secondary" onClick={() => setEditingTruck(null)} aria-label="Close modal"><FaTimes size={13} /></button>
                     </div>
                     <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>{editingTruck.registrationNumber}</p>
                     <form onSubmit={handleEditVehicle}>
@@ -960,7 +977,7 @@ const PickupDashboard = () => {
                   <div style={{ background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', padding: '2rem', width: '100%', maxWidth: '520px', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                       <h3 style={{ margin: 0 }}>Update Operating Location</h3>
-                      <button className="btn btn-sm btn-secondary" onClick={() => setLocationTarget(null)}>✕</button>
+                      <button className="btn btn-sm btn-secondary" onClick={() => setLocationTarget(null)} aria-label="Close modal"><FaTimes size={13} /></button>
                     </div>
                     <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>{locationTarget.registrationNumber}</p>
                     <form onSubmit={handleUpdateLocation}>
@@ -1017,7 +1034,7 @@ const PickupDashboard = () => {
                 <div className="stat-value" style={{ color: PICKUP_GREEN }}>₹{totalEarned}</div>
                 <div className="stat-label">Total Earned</div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
-                  {completedJobs} jobs × ₹{PAYOUT_PER_JOB}
+                  {completedJobs} jobs × ₹{payoutPerJob}
                 </div>
               </div>
             </div>
@@ -1039,7 +1056,7 @@ const PickupDashboard = () => {
               </div>
               <div>
                 <div className="stat-value" style={{ color: 'var(--color-accent)' }}>
-                  ₹{inProgressJobs * PAYOUT_PER_JOB}
+                  ₹{pendingReleaseAmount}
                 </div>
                 <div className="stat-label">Pending Release</div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
@@ -1158,7 +1175,7 @@ const PickupDashboard = () => {
                     flexWrap: 'wrap',
                   }}>
                     <span>Total: <strong style={{ color: 'var(--text-primary)' }}>{totalJobs}</strong></span>
-                    <span>Fixed rate: <strong style={{ color: PICKUP_GREEN }}>₹{PAYOUT_PER_JOB}/job</strong></span>
+                    <span>Fixed rate: <strong style={{ color: PICKUP_GREEN }}>₹{payoutPerJob}/job</strong></span>
                   </div>
                 </div>
               )}
@@ -1244,7 +1261,7 @@ const PickupDashboard = () => {
                           {formatDate(job.updatedAt || job.createdAt)}
                         </td>
                         <td>
-                          <strong style={{ color: PICKUP_GREEN, fontSize: '1rem' }}>₹{PAYOUT_PER_JOB}</strong>
+                          <strong style={{ color: PICKUP_GREEN, fontSize: '1rem' }}>₹{payoutPerJob}</strong>
                         </td>
                         <td>
                           <span className="badge badge-delivered">Earned</span>
@@ -1281,9 +1298,16 @@ const PickupDashboard = () => {
 
             {/* Support Ticket Form */}
             <div className="glass-card">
-              <h3 className="form-section-title">
-                <FaComment size={18} style={{ color: PICKUP_GREEN }} />
-                Raise a Support Ticket
+              <h3 className="form-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <FaComment size={18} style={{ color: PICKUP_GREEN }} />
+                  Raise a Support Ticket
+                </span>
+                {user?.userCode && (
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.78rem', padding: '0.2rem 0.65rem', borderRadius: 50, background: 'rgba(99,102,241,0.12)', color: '#4f46e5', fontWeight: 700 }}>
+                    User ID: {user.userCode}
+                  </span>
+                )}
               </h3>
 
               {ticketId ? (

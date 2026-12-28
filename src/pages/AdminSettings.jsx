@@ -14,13 +14,22 @@ const AdminSettings = () => {
   }, []);
 
   const fetchTruckTypes = async () => {
+    setLoading(true);
+    setMessage({ text: '', type: '' });
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_V2_URL}/metadata/ui-config/TRUCK_TYPES`);
-      const data = await response.json();
-      setTruckTypes(data);
+      const response = await api.get('/metadata/ui-config/TRUCK_TYPES');
+      const data = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
+      setTruckTypes(Array.isArray(data) ? data : []);
     } catch (err) {
-      console.error('Failed to fetch truck types', err);
-      setMessage({ text: 'Failed to connect to CMS database.', type: 'error' });
+      // Fallback to backend enum metadata when CMS config row is not yet created
+      try {
+        const fallbackRes = await api.get('/metadata/truck-types');
+        const fallbackData = fallbackRes.data;
+        setTruckTypes(Array.isArray(fallbackData) ? fallbackData : []);
+      } catch (fallbackErr) {
+        console.error('Failed to fetch truck types', err, fallbackErr);
+        setMessage({ text: 'Failed to connect to CMS database.', type: 'error' });
+      }
     } finally {
       setLoading(false);
     }
@@ -43,23 +52,11 @@ const AdminSettings = () => {
     setSaving(true);
     setMessage({ text: '', type: '' });
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_V2_URL}/metadata/ui-config/TRUCK_TYPES`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify(truckTypes)
-      });
-      
-      if (response.ok) {
-        setMessage({ text: 'CMS Database Updated Successfully!', type: 'success' });
-      } else {
-        setMessage({ text: 'Failed to update CMS Database.', type: 'error' });
-      }
+      await api.put('/metadata/ui-config/TRUCK_TYPES', truckTypes);
+      setMessage({ text: 'CMS Database Updated Successfully!', type: 'success' });
     } catch (err) {
       console.error('Error saving', err);
-      setMessage({ text: 'Network error while saving.', type: 'error' });
+      setMessage({ text: err?.message || 'Failed to update CMS Database.', type: 'error' });
     } finally {
       setSaving(false);
       setTimeout(() => setMessage({ text: '', type: '' }), 3000);
@@ -102,20 +99,20 @@ const AdminSettings = () => {
       <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
         <h3 style={{ marginBottom: '1.5rem', color: 'var(--text-primary)' }}>Truck Types Configuration</h3>
         
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.8rem', marginBottom: '2rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '2rem' }}>
           {truckTypes.map((type) => (
             <div key={type} style={{
               display: 'flex',
               alignItems: 'center',
-              background: 'rgba(255,255,255,0.05)',
-              border: '1px solid var(--border-light)',
-              padding: '0.5rem 1rem',
+              background: '#fefce8',
+              border: '1px solid #fde047',
+              padding: '0.45rem 0.9rem',
               borderRadius: '20px',
             }}>
-              <span style={{ color: 'var(--text-primary)', marginRight: '0.8rem', fontWeight: '500' }}>{type}</span>
+              <span style={{ color: '#18181b', marginRight: '0.7rem', fontWeight: '600', fontSize: '0.85rem' }}>{type}</span>
               <FaTrash 
-                size={14} 
-                style={{ color: '#ff6b6b', cursor: 'pointer' }} 
+                size={13} 
+                style={{ color: '#dc2626', cursor: 'pointer' }} 
                 onClick={() => handleRemove(type)}
               />
             </div>
@@ -129,7 +126,7 @@ const AdminSettings = () => {
             placeholder="E.g. REFRIGERATED"
             value={newTruckType}
             onChange={(e) => setNewTruckType(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && handleAdd()}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAdd(); } }}
             style={{ maxWidth: '300px' }}
           />
           <button className="btn" style={{ background: 'var(--surface-light)', color: 'var(--text-primary)', border: '1px solid var(--border-light)' }} onClick={handleAdd}>

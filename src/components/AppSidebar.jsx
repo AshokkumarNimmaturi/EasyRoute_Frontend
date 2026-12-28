@@ -4,15 +4,15 @@ import { AuthContext } from '../context/AuthContext';
 import {
   FaColumns, FaUser, FaSignOutAlt, FaTruck, FaBox, FaShieldAlt,
   FaLocationArrow, FaChevronRight, FaChevronDown, FaBars, FaTimes, FaHome, FaCog,
-  FaChartBar, FaCalendarAlt, FaDollarSign, FaHeadset, FaCreditCard, FaComment, FaLayerGroup, FaCodeBranch, FaShieldVirus, FaUsers, FaEnvelope, FaChartLine
+  FaChartBar, FaCalendarAlt, FaRupeeSign, FaHeadset, FaCreditCard, FaComment, FaLayerGroup, FaCodeBranch, FaShieldVirus, FaUsers, FaEnvelope, FaChartLine
 } from 'react-icons/fa';
 import logo from '../assets/logo.png';
 
 const ROLE_CONFIG = {
-  ROLE_CUSTOMER: { label: 'Customer', route: '/customer', icon: '👤' },
-  ROLE_DRIVER:   { label: 'Driver',   route: '/driver', icon: '🚛' },
-  ROLE_PICKUP:   { label: 'Pickup Partner', route: '/pickup', icon: '📦' },
-  ROLE_ADMIN:    { label: 'Admin',    route: '/admin', icon: '⚡' },
+  ROLE_CUSTOMER: { label: 'Customer', route: '/customer', icon: FaUser },
+  ROLE_DRIVER:   { label: 'Driver',   route: '/driver', icon: FaTruck },
+  ROLE_PICKUP:   { label: 'Pickup Partner', route: '/pickup', icon: FaBox },
+  ROLE_ADMIN:    { label: 'Admin',    route: '/admin', icon: FaShieldAlt },
 };
 
 const AppSidebar = ({ isOpen, closeSidebar }) => {
@@ -28,6 +28,36 @@ const AppSidebar = ({ isOpen, closeSidebar }) => {
   const cfg = ROLE_CONFIG[user.role] || ROLE_CONFIG.ROLE_CUSTOMER;
   const initials = (user.name || 'U').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
+  const isAdmin = user.role === 'ROLE_ADMIN';
+
+  const adminSections = isAdmin
+    ? [
+        {
+          heading: 'Operations',
+          items: [
+            { to: '/admin/metrics', label: 'Overview', icon: FaChartLine, matchExactOrRoot: '/admin' },
+            { to: '/admin/track', label: 'Shipments', icon: FaBox },
+            { to: '/admin/pairings', label: 'Consolidation', icon: FaLayerGroup },
+            { to: '/admin/fleet', label: 'Fleet Registry', icon: FaTruck },
+            { to: '/admin/trucks', label: 'Approvals', icon: FaShieldVirus },
+            { to: '/admin/users', label: 'Users', icon: FaUsers },
+            { to: '/admin/support', label: 'Support Tickets', icon: FaHeadset },
+          ],
+        },
+        {
+          heading: 'Pricing & System',
+          items: [
+            { to: '/admin/rates', label: 'Rate Cards', icon: FaRupeeSign },
+            { to: '/pricing-calculator', label: 'Rate Calculator', icon: FaChartBar },
+            { to: '/admin/logs', label: 'Audit Logs', icon: FaShieldAlt },
+            { to: '/admin/versions', label: 'App Releases', icon: FaCodeBranch },
+            { to: '/admin/notifications', label: 'Notifications', icon: FaEnvelope },
+            { to: '/admin-settings', label: 'System Settings', icon: FaCog },
+          ],
+        },
+      ]
+    : [];
+
   const navItems = [
     { to: cfg.route, label: 'Dashboard', icon: FaColumns },
   ];
@@ -37,7 +67,7 @@ const AppSidebar = ({ isOpen, closeSidebar }) => {
       { to: '/driver/overview', label: 'Overview', icon: FaChartBar },
       { to: '/driver/vehicle', label: 'My Vehicle', icon: FaTruck },
       { to: '/driver/jobs', label: 'Active Jobs', icon: FaCalendarAlt, badge: 1 },
-      { to: '/driver/earnings', label: 'Earnings', icon: FaDollarSign },
+      { to: '/driver/earnings', label: 'Earnings', icon: FaRupeeSign },
     ];
   }
 
@@ -54,40 +84,19 @@ const AppSidebar = ({ isOpen, closeSidebar }) => {
     navItems[0].subItems = [
       { to: '/pickup/jobs', label: 'Active Jobs', icon: FaBox },
       { to: '/pickup/vehicle', label: 'My Vehicle', icon: FaTruck },
-      { to: '/pickup/earnings', label: 'Earnings Overview', icon: FaDollarSign },
+      { to: '/pickup/earnings', label: 'Earnings Overview', icon: FaRupeeSign },
       { to: '/pickup/support', label: 'Contact Support', icon: FaHeadset },
     ];
   }
 
-  if (user.role === 'ROLE_ADMIN') {
-    navItems[0].subItems = [
-      { to: '/admin/metrics', label: 'Metrics', icon: FaChartLine },
-      { to: '/admin/profile', label: 'My Admin Profile', icon: FaUser },
-      { to: '/admin/users', label: 'Users Manager', icon: FaUsers },
-      { to: '/admin/fleet', label: 'Fleet Registry', icon: FaTruck },
-      { to: '/admin/trucks', label: 'Approvals', icon: FaShieldVirus },
-      { to: '/admin/track', label: 'Track Shipments', icon: FaBox },
-      { to: '/admin/pairings', label: 'Consolidation', icon: FaLayerGroup },
-      { to: '/admin/rates', label: 'Rate Management', icon: FaDollarSign },
-      { to: '/admin/logs', label: 'Audit Logs', icon: FaShieldAlt },
-      { to: '/admin/support', label: 'Support Tickets', icon: FaHeadset },
-      { to: '/admin/versions', label: 'Version Control', icon: FaCodeBranch },
-    ];
-    
-    // Top-level Notification Settings
-    navItems.push({ to: '/admin/notifications', label: 'Notification Settings', icon: FaEnvelope });
+  if (user.role === 'ROLE_CUSTOMER') {
+    navItems.push({ to: '/pricing-calculator', label: 'Rate Calculator', icon: FaBox });
   }
 
-  if (user.role === 'ROLE_CUSTOMER' || user.role === 'ROLE_ADMIN') {
-    navItems.push({ to: '/pricing-calculator', label: 'Pricing Calculator', icon: FaBox });
+  navItems.push({ to: '/profile', label: 'My Profile', icon: FaUser });
+  if (!isAdmin) {
+    navItems.push({ to: '/support', label: 'Support', icon: FaHeadset });
   }
-
-  if (user.role === 'ROLE_ADMIN') {
-    navItems.push({ to: '/admin-settings', label: 'System Settings', icon: FaCog });
-  }
-
-  // Support for everyone
-  navItems.push({ to: '/support', label: 'Support', icon: FaHeadset });
 
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
@@ -110,35 +119,79 @@ const AppSidebar = ({ isOpen, closeSidebar }) => {
       <div 
         className={`global-sidebar ${isOpen ? 'open' : ''}`}
         style={{
-          width: '240px',
+          width: '238px',
           height: '100vh',
-          background: 'rgba(255,255,255,0.95)',
-          backdropFilter: 'blur(16px)',
-          borderRight: '1px solid rgba(0,0,0,0.08)',
+          background: '#ffffff',
+          borderRight: '1px solid #e4e4e7',
           display: 'flex', 
           flexDirection: 'column',
           position: 'sticky', top: 0,
-          boxShadow: '4px 0 24px rgba(0,0,0,0.04)',
           zIndex: 100, flexShrink: 0, overflowY: 'auto'
         }}
       >
         {/* Header / Logo */}
-        <div style={{ padding: '24px', marginBottom: '8px' }}>
+        <div style={{ padding: '16px 18px', borderBottom: '1px solid #f4f4f5', marginBottom: '10px' }}>
           <Link to="/" style={{ 
             display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none'
           }}>
-            <img src={logo} alt="EasyRoute Logo" style={{ width: 28, height: 28, objectFit: 'contain' }} />
+            <img src={logo} alt="EasyRoute Logo" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: '6px' }} />
             <span style={{ 
-              fontWeight: 800, fontSize: '1.25rem', color: 'var(--text-primary)', letterSpacing: '-0.02em' 
+              fontWeight: 800, fontSize: '1.15rem', color: '#18181b', letterSpacing: '-0.02em' 
             }}>
-              EasyRoute
+              Easy<span style={{ color: isAdmin ? '#ca8a04' : '#ea580c' }}>Route</span>
             </span>
           </Link>
         </div>
 
         {/* Nav Items */}
-        <nav style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px', padding: '0 16px' }}>
-          {navItems.map(({ to, label, icon: Icon, subItems, badge }) => {
+        <nav style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: isAdmin ? '14px' : '8px', padding: '0 12px' }}>
+          {isAdmin ? (
+            adminSections.map((section) => (
+              <div key={section.heading} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <div style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  color: '#a1a1aa',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.08em',
+                  padding: '0 10px 4px',
+                }}>
+                  {section.heading}
+                </div>
+                {section.items.map((item) => {
+                  const isActive =
+                    location.pathname === item.to ||
+                    (item.matchExactOrRoot && location.pathname === item.matchExactOrRoot);
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => closeSidebar && closeSidebar()}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '8px 10px',
+                        borderRadius: '6px',
+                        textDecoration: 'none',
+                        fontSize: '0.84rem',
+                        whiteSpace: 'nowrap',
+                        color: isActive ? '#18181b' : '#52525b',
+                        background: isActive ? '#fefce8' : 'transparent',
+                        fontWeight: isActive ? 600 : 500,
+                        borderLeft: isActive ? '3px solid #eab308' : '3px solid transparent',
+                        transition: 'background 0.15s, color 0.15s',
+                      }}
+                    >
+                      <item.icon size={14} style={{ color: isActive ? '#ca8a04' : '#71717a', flexShrink: 0 }} />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ))
+          ) : (
+            navItems.map(({ to, label, icon: Icon, subItems, badge }) => {
             const isActive = location.pathname === to || (subItems && subItems.some(sub => location.pathname === sub.to));
             const isExpanded = expandedNavs[label];
 
@@ -181,10 +234,10 @@ const AppSidebar = ({ isOpen, closeSidebar }) => {
 
                 {/* Sub Items (Expandable Menu) */}
                 {subItems && isExpanded && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingLeft: '16px', marginTop: '8px', marginBottom: '8px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', paddingLeft: '8px', marginTop: '4px', marginBottom: '6px' }}>
                     <div style={{ 
-                      fontSize: '0.75rem', fontWeight: 800, color: '#6B7280', 
-                      textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.05em', paddingLeft: '8px' 
+                      fontSize: '0.7rem', fontWeight: 800, color: '#71717a', 
+                      textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '0.07em', paddingLeft: '10px' 
                     }}>
                       {cfg.label.toUpperCase()} MENU
                     </div>
@@ -192,21 +245,23 @@ const AppSidebar = ({ isOpen, closeSidebar }) => {
                       const isSubActive = location.pathname === sub.to;
                       return (
                         <Link key={sub.to} to={sub.to} onClick={() => closeSidebar && closeSidebar()} style={{
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '8px',
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '9px 12px', borderRadius: '9px',
                           textDecoration: 'none', 
-                          color: isSubActive ? '#D97706' : '#4B5563', // Golden-ish active text color like the badge
-                          background: isSubActive ? '#fff' : 'transparent',
-                          boxShadow: isSubActive ? '0 2px 10px rgba(0,0,0,0.05)' : 'none',
-                          fontWeight: isSubActive ? 700 : 600, transition: 'all 0.2s'
+                          fontSize: '0.88rem',
+                          whiteSpace: 'nowrap',
+                          color: isSubActive ? '#ea580c' : '#3f3f46',
+                          background: isSubActive ? 'rgba(234, 88, 12, 0.09)' : 'transparent',
+                          border: isSubActive ? '1px solid rgba(234, 88, 12, 0.18)' : '1px solid transparent',
+                          fontWeight: isSubActive ? 700 : 500, transition: 'all 0.2s'
                         }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <sub.icon size={18} style={{ color: isSubActive ? '#D97706' : '#6B7280' }} />
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <sub.icon size={15} style={{ color: isSubActive ? '#ea580c' : '#71717a', flexShrink: 0 }} />
                             <span>{sub.label}</span>
                           </div>
                           {sub.badge && (
                             <div style={{ 
-                              background: '#D97706', color: '#fff', fontSize: '0.75rem', fontWeight: 800,
-                              width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%'
+                              background: '#ea580c', color: '#fff', fontSize: '0.7rem', fontWeight: 800,
+                              width: '20px', height: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%'
                             }}>
                               {sub.badge}
                             </div>
@@ -218,34 +273,60 @@ const AppSidebar = ({ isOpen, closeSidebar }) => {
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </nav>
 
         {/* Right Actions & User Avatar */}
         <div style={{ padding: '24px 16px', borderTop: '1px solid rgba(0,0,0,0.08)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '0 8px' }}>
-            <div style={{
-              width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
-              background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontWeight: 800, fontSize: '0.9rem', color: '#fff',
-              border: '2px solid var(--color-primary-glow)'
-            }}>
-              {user.profilePhotoUrl
-                ? <img src={user.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-                : initials}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                {user.name.split(' ')[0]}
-              </div>
-              <div style={{ 
-                color: 'var(--color-primary)', fontSize: '0.75rem', fontWeight: 700
+          <Link
+            to="/profile"
+            onClick={() => closeSidebar && closeSidebar()}
+            title="View Profile"
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
+              padding: '8px', borderRadius: '10px', textDecoration: 'none', cursor: 'pointer',
+              background: location.pathname === '/profile' ? 'var(--color-primary-glow)' : 'transparent',
+              transition: 'background 0.2s',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+              <div style={{
+                width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
+                background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontWeight: 800, fontSize: '0.9rem', color: '#fff',
+                border: '2px solid var(--color-primary-glow)'
               }}>
-                {cfg.label}
+                {user.profilePhotoUrl
+                  ? <img src={user.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+                  : initials}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+                  {user.name.split(' ')[0]}
+                </div>
+                <div style={{ 
+                  color: 'var(--color-primary)', fontSize: '0.75rem', fontWeight: 700
+                }}>
+                  {cfg.label}
+                </div>
+                {user.userCode && (
+                  <div style={{
+                    fontFamily: 'monospace',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    color: 'var(--text-secondary)',
+                    marginTop: '2px',
+                    letterSpacing: '0.03em'
+                  }}>
+                    ID: {user.userCode}
+                  </div>
+                )}
               </div>
             </div>
-          </div>
+            <FaChevronRight size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          </Link>
 
           <button onClick={handleLogout} className="btn btn-secondary" style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
             <FaSignOutAlt size={16} />

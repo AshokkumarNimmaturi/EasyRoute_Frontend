@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useLocation } from 'react-router-dom';
-import api from '../api';
+import api, { API_ROOT_URL } from '../api';
 import { AuthContext } from '../context/AuthContext';
 import MyRateCardWidget from '../components/MyRateCardWidget';
 import { STATES, CITIES_BY_STATE, LOCATIONS_BY_CITY } from '../utils/locations';
-import { FaArrowRight, FaArrowUp, FaAward, FaBox, FaCalendarAlt, FaChartBar, FaChartLine, FaCheck, FaCheckCircle, FaChevronRight, FaClock, FaDollarSign, FaFileAlt, FaHeadset, FaMap, FaPhone, FaPlay, FaPlus, FaShieldAlt, FaSpinner, FaTruck, FaUser, FaWallet, FaTimes, FaMapMarkerAlt } from 'react-icons/fa';
+import { FaArrowRight, FaArrowUp, FaAward, FaBox, FaCalendarAlt, FaChartBar, FaChartLine, FaCheck, FaCheckCircle, FaChevronRight, FaClock, FaCreditCard, FaDollarSign, FaFileAlt, FaHeadset, FaMap, FaMoneyBillWave, FaPhone, FaPlay, FaPlus, FaShieldAlt, FaSpinner, FaStar, FaSyncAlt, FaTruck, FaUniversity, FaUser, FaWallet, FaTimes, FaMapMarkerAlt } from 'react-icons/fa';
 
 // ─── Weekly earnings mock data ─────────────────────────────────────────────────
 const WEEKLY_DATA = [
@@ -27,7 +27,7 @@ const TABS = ['Overview', 'My Vehicle', 'Active Jobs', 'Earnings'];
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
 /** A single stat card */
-const StatCard = ({ emoji, label, value, accent }) => (
+const StatCard = ({ icon: Icon, label, value, accent }) => (
   <div
     className="stat-card"
     style={{
@@ -38,9 +38,9 @@ const StatCard = ({ emoji, label, value, accent }) => (
   >
     <div
       className="stat-icon"
-      style={{ background: `${accent || 'var(--color-primary)'}18`, fontSize: '1.6rem' }}
+      style={{ background: `${accent || 'var(--color-primary)'}18`, color: accent || 'var(--color-primary)' }}
     >
-      {emoji}
+      {Icon && <Icon size={22} />}
     </div>
     <div>
       <div className="stat-value" style={{ color: accent || 'var(--text-primary)', fontSize: '1.55rem' }}>
@@ -192,14 +192,11 @@ const StatusBreakdownBar = ({ delivered, inTransit, cancelled }) => {
 };
 
 /** Platform deductions table */
-const DeductionsTable = ({ grossEarnings }) => {
-  const platformFeePct = 0.15;
-  const platformFee = grossEarnings * platformFeePct;
-  const netPayout = grossEarnings - platformFee;
-
+const DeductionsTable = ({ grossEarnings, platformFee, netPayout, platformCommissionPercentage }) => {
+  const pctLabel = platformCommissionPercentage != null ? `${platformCommissionPercentage}%` : '—';
   const rows = [
     { label: 'Gross Earnings (Total Delivered)', value: formatINR(grossEarnings), color: '#10b981', bold: false },
-    { label: 'Platform Fee (15%)', value: `− ${formatINR(platformFee)}`, color: '#f59e0b', bold: false },
+    { label: `Platform Fee (${pctLabel})`, value: `− ${formatINR(platformFee)}`, color: '#f59e0b', bold: false },
     { label: 'Net Payout (Your Earnings)', value: formatINR(netPayout), color: '#6366f1', bold: true },
   ];
 
@@ -255,6 +252,7 @@ const DriverDashboard = () => {
   // Core state
   const [trucks, setTrucks] = useState([]);
   const [jobs, setJobs] = useState([]);
+  const [payoutSummary, setPayoutSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -277,7 +275,7 @@ const DriverDashboard = () => {
     formData.append('file', file);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`${import.meta.env.VITE_API_V1_URL}/upload/document`, {
+      const res = await fetch(`${API_ROOT_URL}/v1/upload/document`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` },
         body: formData
@@ -349,6 +347,14 @@ const DriverDashboard = () => {
     } catch (err) {
       // Show empty state instead of crashing
       jobsData = [];
+    }
+
+    // Fetch backend-computed payout & rate summary
+    try {
+      const payoutRes = await api.get('/rates/payout-summary');
+      setPayoutSummary(payoutRes.data?.data || null);
+    } catch {
+      setPayoutSummary(null);
     }
 
     setTrucks(trucksData);
@@ -501,14 +507,13 @@ const DriverDashboard = () => {
   const cancelledJobs = jobs.filter((j) => j.status === 'CANCELLED').length;
   const inTransitJobs = jobs.filter((j) => j.status === 'IN_TRANSIT').length;
 
-  const grossEarnings = jobs
-    .filter((j) => j.status === 'DELIVERED')
-    .reduce((acc, j) => acc + (j.estimatedCost || 0), 0);
-  const netEarnings = grossEarnings * 0.9;
-
-  // Mock: first half paid, second half pending
-  const paidOut = netEarnings * 0.6;
-  const pendingPayout = netEarnings - paidOut;
+  const grossEarnings = Number(payoutSummary?.grossEarnings ?? 0);
+  const platformFeeTotal = Number(payoutSummary?.platformFee ?? 0);
+  const netEarnings = Number(payoutSummary?.netEarnings ?? 0);
+  const pendingPayout = Number(payoutSummary?.pendingPayout ?? 0);
+  const platformCommissionPct = payoutSummary?.platformCommissionPercentage ?? 0;
+  const driverBaseFare = Number(payoutSummary?.driverBaseFare ?? 0);
+  const driverCommissionPct = Number(payoutSummary?.driverCommissionPercentage ?? 0);
 
   // ── Derived flags ──────────────────────────────────────────────────────────────
   const hasTruck = trucks.length > 0;
@@ -546,12 +551,12 @@ const DriverDashboard = () => {
       <MyRateCardWidget roleColor="#3b82f6" roleBg="#eff6ff" />
       {/* Stat Cards */}
       <div className="stat-grid">
-        <StatCard emoji="🚛" label="Total Trips" value={totalTrips} accent="#6366f1" />
-        <StatCard emoji="🔄" label="Active Jobs" value={activeJobs} accent="#06b6d4" />
-        <StatCard emoji="💰" label="Estimated Earnings" value={formatINR(netEarnings)} accent="#10b981" />
-        <StatCard emoji="💳" label="Pending Payout" value={formatINR(pendingPayout)} accent="#f59e0b" />
-        <StatCard emoji="⭐" label="Average Rating" value="4.8 ⭐" accent="#f59e0b" />
-        <StatCard emoji="❌" label="Cancellations" value={cancelledJobs} accent="#ef4444" />
+        <StatCard icon={FaTruck} label="Total Trips" value={totalTrips} accent="#6366f1" />
+        <StatCard icon={FaSyncAlt} label="Active Jobs" value={activeJobs} accent="#06b6d4" />
+        <StatCard icon={FaMoneyBillWave} label="Estimated Earnings" value={formatINR(netEarnings)} accent="#10b981" />
+        <StatCard icon={FaCreditCard} label="Pending Payout" value={formatINR(pendingPayout)} accent="#f59e0b" />
+        <StatCard icon={FaStar} label="Average Rating" value="4.8 / 5" accent="#f59e0b" />
+        <StatCard icon={FaTimes} label="Cancellations" value={cancelledJobs} accent="#ef4444" />
       </div>
 
       {/* Financial Overview */}
@@ -647,7 +652,12 @@ const DriverDashboard = () => {
                 <FaWallet size={14} style={{ color: '#f59e0b' }} />
                 Platform Deductions
               </h4>
-              <DeductionsTable grossEarnings={grossEarnings} />
+              <DeductionsTable
+                grossEarnings={grossEarnings}
+                platformFee={platformFeeTotal}
+                netPayout={netEarnings}
+                platformCommissionPercentage={platformCommissionPct}
+              />
             </div>
           </div>
         </div>
@@ -737,7 +747,7 @@ const DriverDashboard = () => {
         style={{ width: '100%', padding: '0.85rem', marginBottom: '1.5rem', background: showAddVehicle ? '#64748b' : 'linear-gradient(135deg, #6366f1, #8b5cf6)', boxShadow: showAddVehicle ? 'none' : '0 4px 15px rgba(99,102,241,0.3)' }}
         onClick={() => { setShowAddVehicle(!showAddVehicle); setError(''); }}
       >
-        {showAddVehicle ? '✕ Cancel' : `+ ${trucks.length > 0 ? 'Add Another Vehicle' : 'Register First Vehicle'}`}
+        {showAddVehicle ? <><FaTimes size={14} /> Cancel</> : <><FaPlus size={13} /> {trucks.length > 0 ? 'Add Another Vehicle' : 'Register First Vehicle'}</>}
       </button>
 
       {/* Add Vehicle Form */}
@@ -797,24 +807,24 @@ const DriverDashboard = () => {
             <div className="form-group" style={{ marginTop: '0.5rem' }}>
               <label className="form-label">RC Document (PDF/Image) *</label>
               <input type="file" accept=".pdf,.png,.jpg,.jpeg" className="form-input" onChange={(e) => handleFileUpload(e.target.files[0], setRcUrl)} />
-              {rcUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem' }}>✓ Uploaded</p>}
+              {rcUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}><FaCheck size={12} /> Uploaded</p>}
             </div>
             <div className="grid-2" style={{ gap: '1rem' }}>
               <div className="form-group">
                 <label className="form-label">Driving License (PDF/Image) *</label>
                 <input type="file" accept=".pdf,.png,.jpg,.jpeg" className="form-input" onChange={(e) => handleFileUpload(e.target.files[0], setLicenseUrl)} />
-                {licenseUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem' }}>✓ Uploaded</p>}
+                {licenseUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}><FaCheck size={12} /> Uploaded</p>}
               </div>
               <div className="form-group">
                 <label className="form-label">Insurance (optional)</label>
                 <input type="file" accept=".pdf,.png,.jpg,.jpeg" className="form-input" onChange={(e) => handleFileUpload(e.target.files[0], setInsuranceUrl)} />
-                {insuranceUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem' }}>✓ Uploaded</p>}
+                {insuranceUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}><FaCheck size={12} /> Uploaded</p>}
               </div>
             </div>
             <div className="form-group" style={{ margin: '1.5rem 0' }}>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', cursor: 'pointer', fontSize: '0.88rem' }}>
                 <input type="checkbox" style={{ marginTop: 3 }} checked={rateAccepted} onChange={(e) => setRateAccepted(e.target.checked)} />
-                <span>I accept the EasyRoute rate cards, platform commission (15%), and driver payout terms.</span>
+                <span>I accept the EasyRoute rate cards, platform commission ({platformCommissionPct}%), and driver payout terms.</span>
               </label>
             </div>
             <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem' }} disabled={submitting}>
@@ -830,7 +840,7 @@ const DriverDashboard = () => {
           <div style={{ background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', padding: '2rem', width: '100%', maxWidth: '520px', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h3 style={{ margin: 0 }}>Edit Truck Details</h3>
-              <button className="btn btn-sm btn-secondary" onClick={() => setEditingTruck(null)}>✕</button>
+              <button className="btn btn-sm btn-secondary" onClick={() => setEditingTruck(null)} aria-label="Close modal"><FaTimes size={13} /></button>
             </div>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>{editingTruck.registrationNumber}</p>
             <form onSubmit={handleEditTruck}>
@@ -841,13 +851,13 @@ const DriverDashboard = () => {
               <div className="form-group" style={{ marginTop: '1rem' }}>
                 <label className="form-label">RC Document (upload new)</label>
                 <input type="file" className="form-input" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => handleFileUpload(e.target.files[0], setRcUrl)} />
-                {rcUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem' }}>✓ New file uploaded</p>}
+                {rcUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}><FaCheck size={12} /> New file uploaded</p>}
                 {editingTruck.rcDocumentUrl && !rcUrl && <a href={editingTruck.rcDocumentUrl} target="_blank" rel="noreferrer" style={{ fontSize: '0.8rem', color: 'var(--color-primary)' }}>View current RC →</a>}
               </div>
               <div className="form-group" style={{ marginTop: '0.75rem' }}>
                 <label className="form-label">Driving License (upload new)</label>
                 <input type="file" className="form-input" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => handleFileUpload(e.target.files[0], setLicenseUrl)} />
-                {licenseUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem' }}>✓ New file uploaded</p>}
+                {licenseUrl && <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.25rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}><FaCheck size={12} /> New file uploaded</p>}
                 {editingTruck.licenseUrl && !licenseUrl && <a href={editingTruck.licenseUrl} target="_blank" rel="noreferrer" style={{ fontSize: '0.8rem', color: 'var(--color-primary)' }}>View current license →</a>}
               </div>
               <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
@@ -867,7 +877,7 @@ const DriverDashboard = () => {
           <div style={{ background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', padding: '2rem', width: '100%', maxWidth: '520px', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
               <h3 style={{ margin: 0 }}>Update Operating Location</h3>
-              <button className="btn btn-sm btn-secondary" onClick={() => setLocationTarget(null)}>✕</button>
+              <button className="btn btn-sm btn-secondary" onClick={() => setLocationTarget(null)} aria-label="Close modal"><FaTimes size={13} /></button>
             </div>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>{locationTarget.registrationNumber}</p>
             <form onSubmit={handleUpdateLocation}>
@@ -1046,7 +1056,7 @@ const DriverDashboard = () => {
                   Weight: {job.totalWeightKg} kg
                 </span>
                 <span style={{ color: '#10b981', fontWeight: 700 }}>
-                  Your Earnings: {formatINR((job.estimatedCost || 0) * 0.9)} (90%)
+                  Your Rate: ₹{driverBaseFare} + {driverCommissionPct}%
                 </span>
               </div>
             </div>
@@ -1139,29 +1149,32 @@ const DriverDashboard = () => {
           }}
         >
           {[
-            { label: 'Gross Earnings', val: formatINR(grossEarnings), color: '#10b981', emoji: '💵' },
-            { label: 'Platform Fee (15%)', val: formatINR(grossEarnings * 0.15), color: '#f59e0b', emoji: '🏦' },
-            { label: 'Net Payout', val: formatINR(netEarnings), color: '#6366f1', emoji: '💰' },
-            { label: 'Pending Payout', val: formatINR(pendingPayout), color: '#ef4444', emoji: '💳' },
-          ].map((s) => (
-            <div
-              key={s.label}
-              style={{
-                background: 'var(--bg-card)',
-                border: `1px solid ${s.color}30`,
-                borderTop: `3px solid ${s.color}`,
-                borderRadius: 'var(--radius-md)',
-                padding: '1.1rem 1.25rem',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-              }}
-            >
-              <div style={{ fontSize: '1.2rem', marginBottom: 2 }}>{s.emoji}</div>
-              <div style={{ fontWeight: 800, fontSize: '1.3rem', color: s.color }}>{s.val}</div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600, marginTop: 2 }}>
-                {s.label}
+            { label: 'Gross Earnings', val: formatINR(grossEarnings), color: '#10b981', icon: FaMoneyBillWave },
+            { label: `Platform Fee (${platformCommissionPct}%)`, val: formatINR(platformFeeTotal), color: '#f59e0b', icon: FaUniversity },
+            { label: 'Net Payout', val: formatINR(netEarnings), color: '#6366f1', icon: FaWallet },
+            { label: 'Pending Payout (Active Jobs)', val: formatINR(pendingPayout), color: '#ef4444', icon: FaCreditCard },
+          ].map((s) => {
+            const CardIcon = s.icon;
+            return (
+              <div
+                key={s.label}
+                style={{
+                  background: 'var(--bg-card)',
+                  border: `1px solid ${s.color}30`,
+                  borderTop: `3px solid ${s.color}`,
+                  borderRadius: 'var(--radius-md)',
+                  padding: '1.1rem 1.25rem',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                }}
+              >
+                <div style={{ marginBottom: 6, color: s.color }}><CardIcon size={18} /></div>
+                <div style={{ fontWeight: 800, fontSize: '1.3rem', color: s.color }}>{s.val}</div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600, marginTop: 2 }}>
+                  {s.label}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Job-level earnings table */}
@@ -1193,12 +1206,9 @@ const DriverDashboard = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {deliveredJobs.map((job) => {
-                    const gross = job.estimatedCost || 0;
-                    const fee = gross * 0.15;
-                    const net = gross * 0.85;
+                  {(payoutSummary?.jobBreakdown || []).map((job) => {
                     return (
-                      <tr key={job.id}>
+                      <tr key={job.shipmentId}>
                         <td>
                           <span
                             style={{
@@ -1207,7 +1217,7 @@ const DriverDashboard = () => {
                               color: 'var(--text-muted)',
                             }}
                           >
-                            {job.trackingNumber || '#' + job.id?.substring(0, 8)}
+                            {job.trackingNumber || '#' + job.shipmentId?.substring(0, 8)}
                           </span>
                         </td>
                         <td>
@@ -1219,13 +1229,13 @@ const DriverDashboard = () => {
                         </td>
                         <td style={{ color: 'var(--text-secondary)' }}>{job.totalWeightKg} kg</td>
                         <td style={{ textAlign: 'right', color: 'var(--text-secondary)' }}>
-                          {formatINR(gross)}
+                          {formatINR(job.grossAmount)}
                         </td>
                         <td style={{ textAlign: 'right', color: '#f59e0b', fontWeight: 600 }}>
-                          − {formatINR(fee)}
+                          − {formatINR(job.platformFee)}
                         </td>
                         <td style={{ textAlign: 'right', color: '#10b981', fontWeight: 700 }}>
-                          {formatINR(net)}
+                          {formatINR(job.netEarning)}
                         </td>
                       </tr>
                     );
@@ -1240,7 +1250,7 @@ const DriverDashboard = () => {
                       {formatINR(grossEarnings)}
                     </td>
                     <td style={{ textAlign: 'right', color: '#f59e0b', fontWeight: 700 }}>
-                      − {formatINR(grossEarnings * 0.15)}
+                      − {formatINR(platformFeeTotal)}
                     </td>
                     <td style={{ textAlign: 'right', color: '#10b981', fontWeight: 800, fontSize: '1rem' }}>
                       {formatINR(netEarnings)}
@@ -1264,7 +1274,7 @@ const DriverDashboard = () => {
       {toast && (
         <div className="toast-container">
           <div className={`toast toast-${toast.type}`}>
-            <span style={{ fontSize: '1.1rem' }}>{toast.type === 'success' ? '✓' : '✗'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center' }}>{toast.type === 'success' ? <FaCheck size={14} /> : <FaTimes size={14} />}</span>
             <span>{toast.message}</span>
           </div>
         </div>
@@ -1273,9 +1283,9 @@ const DriverDashboard = () => {
       {/* Dashboard header */}
       <div className="dashboard-header">
         <div>
-          <h1 className="dashboard-title">
-            Transporter Dashboard{' '}
-            <span style={{ fontSize: '1.5rem' }}>🚛</span>
+          <h1 className="dashboard-title" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <span>Transporter Dashboard</span>
+            <FaTruck size={24} style={{ color: 'var(--color-primary)' }} />
           </h1>
           <p className="dashboard-subtitle">
             Welcome back,{' '}
